@@ -12,6 +12,7 @@ It runs entirely in the browser as plain static files, with no build step and no
 | Thickened plexus | Matt B's Visage segmentation of a thickened plexus (3D STIR SPACE post-contrast) |
 | Normal · left (reference unilateral) · Case B | The reference normal unilateral case |
 | Normal · bilateral | A normal bilateral exam (3D STIR SPACE) |
+| Visible Human Female · left / right (cryosection) | Colour cryosection photographs of the neck and shoulder, segmented by Matt B with the playground's ROI tool |
 | CT neck with contrast · unsegmented | No labels: find each level yourself |
 
 ## Modes
@@ -19,6 +20,7 @@ It runs entirely in the browser as plain static files, with no build step and no
 - **Explore**: 3D surfaces with MIP, linked sagittal, coronal and axial slices, a structure legend and a plexus diagram.
 - **Sagittal walk**: steps through roots → trunks → divisions → cords → branches.
 - **Quiz**: name a highlighted structure.
+- **Compare**: four sagittals side by side (by default the ideal, cadaver, thickened and normal plexus), kept at the same level along the plexus. Each panel has a small 3D view showing where its sagittal plane cuts. Scroll to move along the plexus, drag to set window/level, double-click to reset.
 
 The layout switches to a one-view-at-a-time phone version on small screens.
 
@@ -36,3 +38,4 @@ To try it locally, run `python3 -m http.server` in this folder and open http://l
 
 - Edits, notes and seed ROIs made in this copy are saved only in the viewer's own browser (localStorage).
 - Image volumes are de-identified 1 mm resamples stored as PNG mosaics. They contain no DICOM headers.
+- The cryosection images come from the Visible Human Project® of the U.S. National Library of Medicine (female data set), shown here at 0.5 mm as JPEG mosaics. The segmentation is built in the browser from Matt B's ROI outlines in `vhfL_rois.json` and `vhf_rois.json`.

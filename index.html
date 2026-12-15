@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <script>window.BP_NOSLIDES=1;document.documentElement.classList.add('noslides');</script>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Brachial Plexus Neurogram Playground</title>
@@ -16,6 +17,22 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);overflow:hidden}
 button,select,input{font:inherit;color:inherit}
+header .cmpbtn{background:linear-gradient(135deg,#f5b041,#e67e22);color:#111;border:0;border-radius:8px;padding:7px 12px;font:600 13px inherit;cursor:pointer;box-shadow:0 0 0 1px rgba(255,255,255,.15),0 2px 10px rgba(245,176,65,.25)}
+header .cmpbtn:hover{filter:brightness(1.08)} html.mob header .cmpbtn{padding:5px 8px;font-size:12px}
+#cmp{position:fixed;top:52px;left:0;right:0;bottom:0;z-index:40;background:#0a0a0c;display:none;flex-direction:column}
+#cmp.on{display:flex}
+#cmp .cbar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:12px}
+#cmp .cbar input[type=range]{flex:1;min-width:180px}
+#cmp .cbar .st{display:flex!important;flex-direction:row!important;gap:4px;flex-wrap:nowrap}
+#cmp .cbar .st .ib{display:inline-block;width:auto}
+#cmp .cgrid{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;min-height:0}
+#cmp .cp{position:relative;display:flex;flex-direction:column;min-height:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#000}
+#cmp .cp select{margin:6px;font-size:12px}
+#cmp .cp canvas{flex:1;width:100%;min-height:0;display:block;cursor:crosshair;touch-action:none}
+#cmp .cp .ct{position:absolute;left:8px;bottom:6px;font:600 11px IBM Plex Mono,monospace;color:#f5b041;text-shadow:0 0 3px #000;pointer-events:none}
+#cmp .cp .ca{position:absolute;top:44px;font:600 11px IBM Plex Mono,monospace;color:#9aa;pointer-events:none}
+#cmp .cload{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.75);color:#ddd;font-size:13px}
+html.mob #cmp{top:88px} html.mob #cmp .cgrid{grid-template-columns:1fr 1fr}
 header{height:52px;display:flex;white-space:nowrap;align-items:center;gap:18px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
 .brand{display:flex;flex-direction:column;line-height:1.1}
 .brand b{font-weight:600;letter-spacing:.01em}
@@ -240,11 +257,26 @@ html.mob #eRoi,html.mob .roilist{display:none!important}
     <button data-m="walk"><span class="dsk">Sagittal </span>walk</button>
     <button data-m="slides">Slides</button>
     <button data-m="quiz">Quiz</button>
+    <button data-m="compare" title="Four sagittals side by side, kept at the same point along the plexus">Compare</button>
   </div>
   <select id="caseSel" title="Case"></select>
+  <button id="bCmp" class="cmpbtn" title="Ideal, cadaver, thickened and normal plexus side by side, kept at the same level">⧉ Compare plexuses</button>
   <div class="sp"></div>
   <div class="status" id="status">loading…</div>
 </header>
+<div id="cmp">
+  <div class="cbar">
+    <b>Compare sagittals</b>
+    <div class="st" id="cmpSt"></div>
+    <input type="range" id="cmpU" min="-1" max="5" step="0.01" value="0">
+    <span id="cmpPos" style="min-width:150px"></span>
+    <span style="opacity:.6">wheel: move along the plexus · drag: window/level · double-click: reset</span>
+    <button class="ib on" id="cmpLab">Labels</button>
+    <button class="ib on" id="cmpCrop" title="Frame each sagittal on its plexus, all at the same mm scale">Frame plexus</button>
+  </div>
+  <div class="cgrid" id="cmpGrid"></div>
+</div>
+
 
 <main>
   <aside class="side" style="position:relative">
@@ -262,7 +294,7 @@ html.mob #eRoi,html.mob .roilist{display:none!important}
       <button class="ib on" id="bMesh">Nerves</button>
       <button class="ib" id="bSmooth" style="display:none" title="Display only: same courses, calibre smoothed along each nerve (the segmentation is unchanged)">Smooth tubes</button>
       <button class="ib" id="bMsk" style="display:none" title="Show / hide bones and muscles">Bones &amp; muscles</button>
-      <button class="ib on" id="bMip">MIP</button>
+      <button class="ib on" id="bMip">MIP</button><button class="ib" id="bTex" style="display:none" title="Show the nerves with the real cryosection colours, like a photogrammetry scan">Cadaver texture</button>
       <button class="ib on" id="bPlane">Sagittal plane</button>
       <button class="ib" data-view="ant">Anterior</button>
       <button class="ib" data-view="lat">Lateral</button>
@@ -314,6 +346,7 @@ html.mob #eRoi,html.mob .roilist{display:none!important}
       <div class="orient" style="left:8px;top:50%">A</div><div class="orient" style="right:8px;top:50%">P</div>
       <div class="orient" style="left:50%;top:26px">S</div><div class="orient" style="left:50%;bottom:6px">I</div>
       <div class="hover" id="hov"></div>
+      <div class="hover" id="wtip" style="position:fixed;z-index:60;pointer-events:none"></div>
     </div>
     <div class="small">
       <div class="pane" id="pCor"><canvas id="cCor"></canvas><div class="tag" style="color:var(--cyan)">Coronal<i id="tagCor"></i></div>
@@ -410,7 +443,61 @@ async function loadMosaic(url, dims, cols){
     for(let y=0;y<Y;y++){ const src=(r*Y+y)*W+c*X; out.set(g.subarray(src,src+X),(k*Y+y)*X); } }
   return out;
 }
+// colour cryosection: JPEG sheets of RGB slices at a finer grid than the 1 mm label grid
+document.addEventListener('DOMContentLoaded',()=>{});
+setTimeout(()=>{ const b=$('bTex'); if(b) b.onclick=()=>{ S.tex=!S.tex; b.classList.toggle('on',S.tex); renderAll(); }; },0);
+async function loadRGB(rgb){
+  const [X,Y,Z]=rgb.dims, out=new Uint8Array(X*Y*Z*3);
+  await Promise.all(rgb.sheets.map(async (url,si)=>{
+    const r=await fetch(url); if(!r.ok) throw new Error(url+' '+r.status);
+    const bmp=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+    const cv=document.createElement('canvas'); cv.width=bmp.width; cv.height=bmp.height;
+    const ctx=cv.getContext('2d',{willReadFrequently:true}); ctx.drawImage(bmp,0,0);
+    const d=ctx.getImageData(0,0,bmp.width,bmp.height).data, W=bmp.width;
+    for(let k=0;k<rgb.per;k++){ const z=si*rgb.per+k; if(z>=Z) break; const rr=(k/rgb.cols)|0, cc=k%rgb.cols;
+      for(let y=0;y<Y;y++){ let i=((rr*Y+y)*W+cc*X)*4, o=((z*Y+y)*X)*3;
+        for(let x=0;x<X;x++,i+=4,o+=3){ out[o]=d[i]; out[o+1]=d[i+1]; out[o+2]=d[i+2]; } } } }));
+  return out;
+}
+function sampleRGB(x,y,z,out){   // x,y,z on the 1 mm grid
+  const R=S.rgbInfo, f=R.scale, [X,Y,Z]=R.dims;
+  x=x*f+(f-1)/2; y=y*f+(f-1)/2; z=z*f+(f-1)/2;
+  if(x<0||y<0||z<0||x>X-1.001||y>Y-1.001||z>Z-1.001) return false;
+  const x0=x|0,y0=y|0,z0=z|0,fx=x-x0,fy=y-y0,fz=z-z0, XY=X*Y, v=S.rgb;
+  for(let ch=0;ch<3;ch++){ const i=(z0*XY+y0*X+x0)*3+ch, X3=X*3, XY3=XY*3;
+    const a=v[i]+(v[i+3]-v[i])*fx, b=v[i+X3]+(v[i+X3+3]-v[i+X3])*fx;
+    const c=v[i+XY3]+(v[i+XY3+3]-v[i+XY3])*fx, d=v[i+XY3+X3]+(v[i+XY3+X3+3]-v[i+XY3+X3])*fx;
+    const e=a+(b-a)*fy, g=c+(d-c)*fy; out[ch]=e+(g-e)*fz; }
+  return true;
+}
 async function loadBytes(url,len){ const {g}=await pngGray(url); return g.slice(0,len); }
+// Taubin smoothing (alternating shrink / inflate): removes voxel stair-steps without thinning the structure
+// make triangle winding consistent across each connected surface (flood fill over shared edges) so normals don't cancel
+function orientFaces(idx){
+  const nt=idx.length/3, I=new Uint32Array(idx), em=new Map(), key=(a,b)=>a<b?a*4294967296+b:b*4294967296+a;
+  for(let t=0;t<nt;t++) for(let e=0;e<3;e++){ const a=I[t*3+e], b=I[t*3+(e+1)%3], k=key(a,b); const l=em.get(k); if(l) l.push(t); else em.set(k,[t]); }
+  const done=new Uint8Array(nt), st=[];
+  const has=(t,a,b)=>{ for(let e=0;e<3;e++) if(I[t*3+e]===a&&I[t*3+(e+1)%3]===b) return true; return false; };
+  for(let s0=0;s0<nt;s0++){ if(done[s0]) continue; done[s0]=1; st.push(s0);
+    while(st.length){ const t=st.pop();
+      for(let e=0;e<3;e++){ const a=I[t*3+e], b=I[t*3+(e+1)%3];
+        for(const u of em.get(key(a,b))){ if(done[u]) continue; done[u]=1;
+          if(has(u,a,b)){ const x=I[u*3+1]; I[u*3+1]=I[u*3+2]; I[u*3+2]=x; }   // same direction on a shared edge = flipped neighbour
+          st.push(u); } } } }
+  return I;
+}
+function taubin(P,idx,iters){
+  const nv=P.length/3, deg=new Uint32Array(nv); for(let t=0;t<idx.length;t++) deg[idx[t]]+=2;
+  const start=new Uint32Array(nv+1); for(let i=0;i<nv;i++) start[i+1]=start[i]+deg[i]; const fill=start.slice(0,nv), nb=new Uint32Array(start[nv]);
+  for(let t=0;t<idx.length;t+=3){ const a=idx[t],b=idx[t+1],c=idx[t+2]; nb[fill[a]++]=b; nb[fill[a]++]=c; nb[fill[b]++]=a; nb[fill[b]++]=c; nb[fill[c]++]=a; nb[fill[c]++]=b; }
+  let A=new Float32Array(P), B=new Float32Array(P.length);
+  for(let it=0;it<iters*2;it++){ const f=it%2?-0.53:0.5;
+    for(let i=0;i<nv;i++){ const s0=start[i], s1=start[i+1]; if(s1===s0){ B[i*3]=A[i*3]; B[i*3+1]=A[i*3+1]; B[i*3+2]=A[i*3+2]; continue; }
+      let x=0,y=0,z=0; for(let k=s0;k<s1;k++){ const j=nb[k]*3; x+=A[j]; y+=A[j+1]; z+=A[j+2]; } const n=s1-s0;
+      B[i*3]=A[i*3]+f*(x/n-A[i*3]); B[i*3+1]=A[i*3+1]+f*(y/n-A[i*3+1]); B[i*3+2]=A[i*3+2]+f*(z/n-A[i*3+2]); }
+    const T=A; A=B; B=T; }
+  return A;
+}
 function parseMesh(u8){
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); let o=0;
   const n = dv.getUint32(o,true); o+=4; const parts=[];
@@ -429,22 +516,38 @@ async function loadCase(id, keep){
     const vol = await loadMosaic(cs.file, cs.dims, cs.cols);
     const lab = cs.labels ? await loadMosaic(cs.labels, cs.dims, cs.cols) : null;
     const mesh = cs.mesh ? parseMesh(await loadBytes(cs.mesh, cs.meshLen)) : null;
-    cache[id]={vol,lab,mesh,orig:lab?lab.slice():null};
+    if(mesh) for(const pt of mesh) if(pt.id<99) pt.pos=taubin(pt.pos,pt.idx,12);
+    if(cs.rgb) $('status').textContent='loading the colour cryosection…';
+    const rgb = cs.rgb ? await loadRGB(cs.rgb) : null;
+    cache[id]={vol,lab,mesh,rgb,orig:lab?lab.slice():null};
   }
   $('bSchem').style.display=cs.schematic?'':'none'; if(!cs.schematic) S.schem=false;
   if(S.schem && cs.schematic && !cache[id].schem){
     $('status').textContent='building the ideal schematic…';
     cache[id].schem={lab:await loadMosaic(cs.schematic.labels,cs.dims,cs.cols), mesh:parseMesh(await loadBytes(cs.schematic.mesh,cs.schematic.meshLen)), vol:cs.schematic.vol?await loadMosaic(cs.schematic.vol,cs.dims,cs.cols):null};
   }
+  for(const k in cache) if(k!==id && cache[k].rgb) cache[k].rgb=null;   // one colour volume in memory at a time
+  if(cs.rgb && !cache[id].rgb){ $('status').textContent='loading the colour cryosection…'; cache[id].rgb=await loadRGB(cs.rgb); }
+  const d0 = cache[id]; S.rgb=d0.rgb||null; S.rgbInfo=cs.rgb||null;
+  $('bTex').style.display=cs.rgb?'':'none'; if(cs.rgb && !keep){ S.tex=false; $('bTex').classList.remove('on'); }
+  if(cs.rgb && !keep){ S.mip=true; $('bMip').classList.add('on'); S.win=255; S.lev=128; $('rWin').value=255; }
+  else if(!cs.rgb && !keep && S.wasRGB){ S.mip=true; $('bMip').classList.add('on'); }   // (MIP is on for every case by default)
+  S.wasRGB=!!cs.rgb;
   const d = cache[id]; S.vol=(S.schem&&d.schem&&d.schem.vol)?d.schem.vol:d.vol; S.lab=(S.schem&&d.schem)?d.schem.lab:d.lab; S.dims=cs.dims; setLabelset(cs.labelset); S.ann=cs.annHidden?[]:(cs.annotations||[]);   // Matt's original DICOM arrows are kept as anchors but no longer drawn
   const ck=S.schem&&d.schem?'centS':'cent';
   if(!d[ck]){ computeCentroids(); d[ck]=LAB_CENT; } else LAB_CENT=d[ck];
-  if(!keep){ S.sel=0; S.hidden.clear(); }
+  if(!keep){ S.sel=0; S.hidden.clear(); S.wiresNerves=false; }
   applyMsk(); R3.setSel(S.sel,S.hidden);
   if(S.smooth && cs.smooth && !d.smooth) d.smooth=parseMesh(await loadBytes(cs.smooth.mesh,cs.smooth.meshLen));
   $('bSmooth').style.display=cs.smooth&&!S.schem?'':'none';
   S.roll=cs.roll||0; $('rRoll').value=S.roll;
-  R3.setVolume(S.vol, cs.dims); R3.setMesh(S.schem&&d.schem?d.schem.mesh:(S.smooth&&d.smooth?d.smooth:d.mesh));
+  S.wires=!!cs.wires;
+  if(S.wires && !d.wires){ $('status').textContent='loading the fascicle wires…'; d.wires=parseMesh(await loadBytes(cs.wires.mesh,cs.wires.meshLen));
+    d.wpaths=(await (await fetch(cs.wires.paths)).json()).paths.map(q=>({...q,w:q.w.map(a=>Float32Array.from(a))})); }
+  S.wpaths=S.wires?d.wpaths:null; if(!keep) applyWires();
+  $('tag3d').textContent=S.wires?`fascicle wires · ${cs.wires.n} wires, ${cs.wires.m} m at life size · hover or click a wire`:'surface + MIP';
+  { const base=S.schem&&d.schem?d.schem.mesh:(S.smooth&&d.smooth?d.smooth:d.mesh);
+    R3.setVolume(S.vol, cs.dims); R3.setMesh(S.wires&&d.wires&&base?base.concat(d.wires):base); }
   $('rSlice').min=0; $('rSlice').max=cs.dims[0]-1;
   buildLegend(); buildStations();
   if(!keep){ gotoStation(S.station || 'roots', true); R3.view('ant'); } else renderAll();
@@ -454,7 +557,7 @@ async function loadCase(id, keep){
   { const ss=$('serSel'); ss.style.display=cs.series?'':'none';
     if(cs.series){ ss.innerHTML=cs.series.map((q,i)=>`<option value="${i}">${q.n}</option>`).join(''); ss.value=0; } }
   if(S.mode==='quiz') newQuiz();
-  ED.caseLoaded();
+  S.ready=ED.caseLoaded();
 }
 
 // ---------------------------------------------------------------- geometry helpers
@@ -519,6 +622,7 @@ function resize2D(v){
   const r=v.pane.getBoundingClientRect(), dpr=Math.min(window.devicePixelRatio||1,2);
   v.cv.width=Math.max(2,r.width*dpr|0); v.cv.height=Math.max(2,r.height*dpr|0); v.dpr=dpr;
 }
+const RGBT=new Float32Array(3);
 function render2D(key){
   const v=V2[key]; if(!S.vol) return;
   const P=planes()[key], cv=v.cv, ctx=cv.getContext('2d');
@@ -546,7 +650,8 @@ function render2D(key){
       const s=sampleVol(x,y,z), o=(j*W+i)*4;
       let g = s<0 ? 0 : Math.max(0,Math.min(255,(s-lo)*k));
       let r=g,gg=g,b=g;
-      if(s<0){ r=gg=b=0; }          // outside the scanned box reads as black, like PACS, so a rolled box edge does not show
+      if(s<0){ r=gg=b=0; }
+      else if(S.rgb && sampleRGB(x,y,z,RGBT)){ r=Math.max(0,Math.min(255,(RGBT[0]-lo)*k)); gg=Math.max(0,Math.min(255,(RGBT[1]-lo)*k)); b=Math.max(0,Math.min(255,(RGBT[2]-lo)*k)); }          // outside the scanned box reads as black, like PACS, so a rolled box edge does not show
       const L = (S.fill||S.labels||quizLab) ? sampleLab(x,y,z) : 0;
       if(L && LABELS[L] && !S.hidden.has(L)){          // a voxel id with no legend entry is skipped, never allowed to throw mid-render
         labs[j*W+i]=L;
@@ -586,6 +691,7 @@ function render2D(key){
   if(key==='sag' && S.labels && !quizLab) tags.push(...labelTagItems(v));
   if(S.ann && S.ann.length && S.labels && key==='sag') tags.push(...annItems(v));
   if(tags.length) placeAndDraw(v,tags);
+  drawWireXS(key);
   if(key==='sag' && (ED.on || ED.notes.length)) drawNotes();
   if(key==='sag' && ED.on && ED.roiOn()) drawRois();
   if(key==='sag' && ED.on) drawBrush(true);
@@ -700,11 +806,15 @@ for(const key in V2){
     const px=e.offsetX*v.dpr, py=e.offsetY*v.dpr;
     drag={b:e.button, x:e.clientX, y:e.clientY, win:S.win, lev:S.lev, pan:[...v.pan], wl:e.button===2||e.ctrlKey, pn:e.button===1||e.altKey||e.shiftKey};
     if(key==='sag' && ED.on && !drag.wl && !drag.pn){ drag.paint=true; ED.begin(toVoxel(key,px,py)); return; }
-    if(!drag.wl && !drag.pn){ setCenter(toVoxel(key,px,py)); }
+    if(!drag.wl && !drag.pn){
+      const wid=S.wpaths&&!(key==='sag'&&ED.on)?hitWire(key,px,py):0;
+      if(wid){ S.sel=S.sel===wid?0:wid; drag=null; buildLegend(); R3.setSel(S.sel,S.hidden); renderAll(); return; }
+      setCenter(toVoxel(key,px,py)); }
   });
   cv.addEventListener('pointermove',e=>{
     const px=e.offsetX*v.dpr, py=e.offsetY*v.dpr;
     if(key==='sag') { hover(e, px, py); if(ED.on){ ED.cursor=[px,py]; if(!drag) drawBrush(); } }
+    if(S.wpaths && !drag && e.pointerType!=='touch'){ const id=hitWire(key,px,py); wtip(e,id); setHovW(id); if(id&&key==='sag') $('hov').style.display='none'; }
     if(e.pointerType==='touch' && tp.has(e.pointerId)){ tp.set(e.pointerId,[e.clientX,e.clientY]);
       if(drag&&drag.pinch&&tp.size>=2){ const [a,b]=[...tp.values()]; S.zoom[key]=Math.max(1,Math.min(8,drag.z*Math.hypot(a[0]-b[0],a[1]-b[1])/drag.pinch)); renderAll(); return; }
       if(drag&&drag.touch){ const dy=e.clientY-drag.y, dx=e.clientX-drag.x; if(Math.abs(dy)+Math.abs(dx)>8) drag.moved=true;
@@ -723,7 +833,7 @@ for(const key in V2){
     drag=null; return true; };
   cv.addEventListener('pointercancel',e=>{ tEnd(e); });
   cv.addEventListener('pointerup',e=>{ if(tEnd(e)) return; if(drag&&drag.paint) ED.end(); drag=null; });
-  cv.addEventListener('pointerleave',e=>{ if(e.pointerType==='touch') return; if(key==='sag'){ $('hov').style.display='none'; ED.cursor=null; if(ED.on) renderAll(); } });
+  cv.addEventListener('pointerleave',e=>{ if(e.pointerType==='touch') return; if(S.wpaths){ wtip(e,0); setHovW(0); } if(key==='sag'){ $('hov').style.display='none'; ED.cursor=null; if(ED.on) renderAll(); } });
   cv.addEventListener('contextmenu',e=>e.preventDefault());
   cv.addEventListener('wheel',e=>{
     e.preventDefault();
@@ -836,10 +946,10 @@ function buildLegend(){
     el.innerHTML=`<h4><span>Structures</span></h4><div class="note">This case isn't segmented yet. Scroll the sagittal stack with the stations below to find each level yourself, then compare with the segmented case.</div>`;
     return;
   }
-  const GROUPS=[['roots','Roots'],['trunks','Trunks'],['divisions','Divisions'],['cords','Cords'],['branches','Branches by origin'],[null,'Other nerves'],['msk','Bones & muscles']];
+  const GROUPS=[['roots','Roots'],['trunks','Trunks'],['divisions','Divisions'],['cords','Cords'],['branches','Branches by origin'],[null,'Other nerves'],['msk','Bones & muscles'],['wC5','C5 wires'],['wC6','C6 wires'],['wC7','C7 wires'],['wC8','C8 wires'],['wT1','T1 wires'],['wties','Ties']];
   if(!S.open) S.open={};
   syncMsk();
-  const nerveIds=Object.values(LABELS).filter(l=>l.lvl!=='msk').map(l=>l.id), mIds=mskIds();
+  const nerveIds=Object.values(LABELS).filter(l=>l.lvl!=='msk'&&!isWireLv(l.lvl)).map(l=>l.id), mIds=mskIds();
   const nOn=nerveIds.filter(k=>!S.hidden.has(k)).length, mOn=mIds.filter(k=>!S.hidden.has(k)).length;
   const msw=(id,lab,on,n)=>`<div class="mst" id="${id}"><span class="tg ${on?'on':''} ${on&&on<n?'part':''}"><i></i></span>${lab}</div>`;
   let h=`<h4><span>Structures</span><span style="white-space:nowrap"><span class="lk" id="lgAll">all</span> · <span class="lk" id="lgNone">none</span></span></h4>`+
@@ -883,6 +993,37 @@ function buildLegend(){
 }
 
 // bones & muscles: hidden by default; one master switch (3D button + legend heading) that survives case changes
+const isWireLv=lv=>typeof lv==='string'&&lv[0]==='w';
+function wireIds(){ return Object.values(LABELS).filter(l=>isWireLv(l.lvl)).map(l=>l.id); }
+function applyWires(){   // the sculpture case opens with the nerve surfaces put away (the Nerves switch brings them back)
+  if(!S.wires) return;
+  Object.values(LABELS).filter(l=>l.lvl!=='msk'&&!isWireLv(l.lvl)).forEach(l=>S.hidden.add(l.id));
+}
+function wireInfo(id){ const q=(S.wpaths||[]).find(q=>q.id===id); return q?`${q.nerve} · ${q.root} · ${q.n} wire${q.n>1?'s':''} · ${q.len} mm each`:(LABELS[id]?LABELS[id].n:''); }
+// ---- wire bundles in cross-section on the MPRs: where each wire crosses the slice, a dot of the wire's true calibre
+function drawWireXS(key){
+  const v=V2[key], g=v.grid; v.wx=[]; if(!S.wpaths||!g) return;
+  const ctx=v.cv.getContext('2d'), n=g.P.n, c=g.c, rmm=0.42, rpx=Math.max(1.6*v.dpr, rmm/v.mm);
+  const selW=S.sel&&LABELS[S.sel]&&isWireLv(LABELS[S.sel].lvl)?S.sel:0;
+  for(const q of S.wpaths){ if(S.hidden.has(q.id)) continue;
+    const col=LABELS[q.id].c, on=!selW||selW===q.id, hov=S.hovW===q.id;
+    for(const w of q.w){
+      let dPrev=null;
+      for(let i=0;i<w.length;i+=3){
+        const d=(w[i]-c[0])*n[0]+(w[i+1]-c[1])*n[1]+(w[i+2]-c[2])*n[2];
+        if(dPrev!==null && (d===0 || (d>0)!==(dPrev>0))){
+          const t=dPrev/(dPrev-d), p=[w[i-3]+(w[i]-w[i-3])*t, w[i-2]+(w[i+1]-w[i-2])*t, w[i-1]+(w[i+2]-w[i-1])*t], sp=toScreen(key,p);
+          if(sp){ v.wx.push([sp[0],sp[1],rpx,q.id]);
+            ctx.globalAlpha=on?1:.3; ctx.beginPath(); ctx.arc(sp[0],sp[1],rpx,0,7); ctx.fillStyle=col; ctx.fill();
+            if((selW===q.id)||hov){ ctx.lineWidth=1.2*v.dpr; ctx.strokeStyle='#fff'; ctx.stroke(); } } }
+        dPrev=d; } } }
+  ctx.globalAlpha=1;
+}
+function hitWire(key,px,py){ const v=V2[key]; let best=0,bd=1e9;
+  for(const [x,y,r,id] of v.wx||[]){ const d=Math.hypot(x-px,y-py); if(d<r+5*v.dpr && d<bd){ bd=d; best=id; } } return best; }
+function wtip(e,id){ const t=$('wtip'); if(!id){ t.style.display='none'; return; }
+  t.textContent=wireInfo(id); t.style.color=LABELS[id]?LABELS[id].c:'#fff'; t.style.display='block'; t.style.left=(e.clientX+14)+'px'; t.style.top=(e.clientY+12)+'px'; }
+function setHovW(id){ if(S.hovW!==id){ S.hovW=id; R3.setHover(id); renderAll(); } }
 function mskIds(){ return Object.values(LABELS).filter(l=>l.lvl==='msk').map(l=>l.id); }
 function applyMsk(){ for(const k of mskIds()){ if(S.mskOn) S.hidden.delete(k); else { S.hidden.add(k); if(S.sel===k) S.sel=0; } } syncMsk(); }
 function syncMsk(){ const ids=mskIds(); if(ids.length) S.mskOn=ids.some(k=>!S.hidden.has(k)); const b=$('bMsk'); if(b) b.classList.toggle('on',!!S.mskOn); }
@@ -890,6 +1031,7 @@ function jumpToLabel(k){
   const lv=LABELS[k]&&LABELS[k].lvl, st=S.cur.stack&&S.cur.stack[lv];
   if(st && !S.cur.bilateral && (lv==='trunks'||lv==='cords'||lv==='divisions')){ S.tilt=st.tilt; S.yaw=st.yaw; syncSliders(); setCenter(st.c);
     $('tagSag').title='tilted to stack the '+lv; return; }
+  if(isWireLv(lv)){ const q=(S.wpaths||[]).find(q=>q.id===k); if(q){ const w=q.w[0], i=3*Math.floor(w.length/3*0.45); S.tilt=S.yaw=0; syncSliders(); setCenter([w[i],w[i+1],w[i+2]]); } return; }
   const c=centOf(k); if(c){ S.tilt=S.yaw=0; syncSliders(); setCenter(c); } }
 function centOf(k){ // bilateral cases: stay on the side currently being viewed
   if(S.cur&&S.cur.bilateral&&S.c&&S.c[0]>S.cur.canal&&LAB_CENT['L'+k]) return LAB_CENT['L'+k]; return LAB_CENT[k]; }
@@ -955,8 +1097,131 @@ window.addEventListener('keydown',e=>{
 
 // ---------------------------------------------------------------- modes
 $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+// ---- Compare: four sagittals side by side. Each case keeps its own anatomy; the shared slider is a position ALONG THE PLEXUS
+// (0 roots, 1 trunks, 2 divisions, 3 cords, 4 branches - each case's own station slices), so the panels stay at the same level.
+const CMP={ids:['ideal','vhfL','thick','caseB_L'], snap:{}, u:0, lab:true, crop:true, busy:false};
+const CMP_ST=['roots','trunks','divisions','cords','branches'], CMP_NM=['Roots','Trunks','Divisions','Cords','Branches'];
+function cmpX(cs,u){ const sn=CMP.snap[cs.id], xs=sn&&sn.xs||CMP_ST.map(k=>cs.stations[k][0]), dir=Math.sign(xs[4]-xs[0])||1;
+  if(u<=0) return xs[0]+u*15*dir; if(u>=4) return xs[4]+(u-4)*30*dir; const i=Math.floor(u), f=u-i; return xs[i]+(xs[i+1]-xs[i])*f; }
+async function cmpSnap(id){
+  if(CMP.snap[id]) return CMP.snap[id];
+  await loadCase(id); if(S.ready) await S.ready;
+  const cs=S.cur, d=cache[id], [X,Y,Z]=cs.dims, lab=S.lab?S.lab.slice():null;
+  // plexus box (nerves only)
+  let y0=1e9,y1=-1,z0=1e9,z1=-1,x0=1e9,x1=-1; if(lab) for(let z=0,i=0;z<Z;z++) for(let y=0;y<Y;y++) for(let x=0;x<X;x++,i++){ const L=lab[i]; if(L&&L<30||L===41||L===42){ if(y<y0)y0=y; if(y>y1)y1=y; if(z<z0)z0=z; if(z>z1)z1=z; if(x<x0)x0=x; if(x>x1)x1=x; } }
+  // window: percentiles of the tissue (non-zero voxels) in the region around the plexus, not the whole mostly-black volume
+  const h=new Uint32Array(256), bx=y1>=0?[Math.max(0,x0-10),Math.min(X-1,x1+10),Math.max(0,y0-15),Math.min(Y-1,y1+15),Math.max(0,z0-15),Math.min(Z-1,z1+15)]:[0,X-1,0,Y-1,0,Z-1];
+  for(let z=bx[4];z<=bx[5];z+=2) for(let y=bx[2];y<=bx[3];y+=2) for(let x=bx[0];x<=bx[1];x+=2){ const v=d.vol[z*X*Y+y*X+x]; if(v>2) h[v]++; }
+  let tot=0; for(const v of h) tot+=v; let acc=0, lo=0, hi=255; for(let v=0;v<256;v++){ acc+=h[v]; if(acc<tot*.02) lo=v; if(acc<tot*.995) hi=v; }
+  if(d.rgb){ lo=0; hi=255; }
+  const col={}; for(const l of cs.labelset||[]) col[l.id]=hexRGB(l.c);
+  // each level's slice from the segmentation itself: median sagittal position of that level's labels
+  const G=[[1,2,3,4,5],[6,7,8],[9,22],[10,11,12],[13,14,15,16,17,41,42]], hx=G.map(()=>new Uint32Array(X)), gi=new Int8Array(64).fill(-1);
+  G.forEach((g,k)=>g.forEach(L=>gi[L]=k));
+  if(lab) for(let i=0;i<lab.length;i++){ const L=lab[i]; if(L<64&&gi[L]>=0) hx[gi[L]][i%X]++; }
+  let xs=hx.map(h=>{ let n=0; for(const v of h) n+=v; if(!n) return null; let a=0; for(let x=0;x<X;x++){ a+=h[x]; if(a>=n/2) return x; } });
+  const st=CMP_ST.map(k=>cs.stations[k][0]); xs=xs.map((v,k)=>v==null?st[k]:v);
+  const dir=Math.sign(st[4]-st[0])||1; for(let k=1;k<5;k++) if((xs[k]-xs[k-1])*dir<=0){ xs=st; break; }   // not in order: fall back to the case's stations
+  const sn={cs,vol:d.vol,lab,rgb:d.rgb||null,lo,hi:Math.max(hi,lo+1),box:y1>=0?[y0-18,y1+18,z0-18,z1+18]:[0,Y-1,0,Z-1],col,xs};
+  sn.lo0=sn.lo; sn.hi0=sn.hi; sn.pbox=y1>=0?[y0-5,y1+5,z0-5,z1+5]:sn.box; sn.ori=cmpOrient(sn);
+  return CMP.snap[id]=sn;
+}
+const ORI={W:132,H:100,yaw:-0.62,pitch:0.42};
+function cmpOrient(sn){
+  const lab=sn.lab, cs=sn.cs, [X,Y,Z]=cs.dims; if(!lab) return null;
+  // world: right = patient's lateral side shown to the right, up = superior; viewed from anterior-superior-lateral
+  const side=cs.canal>X/2?-1:1, cy=Math.cos(ORI.yaw), sy=Math.sin(ORI.yaw), cp=Math.cos(ORI.pitch), sp=Math.sin(ORI.pitch);
+  const proj=(x,y,z)=>{ const wx=(x-cs.canal)*side, wy=-z, wz=-y;           // lateral, up, anterior
+    const rx=wx*cy-wz*sy, rz=wx*sy+wz*cy; const ry=wy*cp-rz*sp, d=wy*sp+rz*cp; return [rx,ry,d]; };
+  const pts=[]; let mn=[1e9,1e9], mx=[-1e9,-1e9];
+  for(let z=0,i=0;z<Z;z++) for(let y=0;y<Y;y++) for(let x=0;x<X;x++,i++){ const L=lab[i]; if(!(L&&(L<30||L===41||L===42))) continue; const q=proj(x,y,z); pts.push(q[0],q[1],q[2],L); mn[0]=Math.min(mn[0],q[0]); mn[1]=Math.min(mn[1],q[1]); mx[0]=Math.max(mx[0],q[0]); mx[1]=Math.max(mx[1],q[1]); }
+  if(!pts.length) return null;
+  const W=ORI.W*2, H=ORI.H*2, pad=14, sc=Math.min((W-2*pad)/(mx[0]-mn[0]+1),(H-2*pad)/(mx[1]-mn[1]+1));
+  const tx=v=>pad+(v-mn[0])*sc+((W-2*pad)-(mx[0]-mn[0])*sc)/2, ty=v=>H-pad-(v-mn[1])*sc-((H-2*pad)-(mx[1]-mn[1])*sc)/2;
+  const zb=new Float32Array(W*H).fill(-1e9), cv=document.createElement('canvas'); cv.width=W; cv.height=H; const ctx=cv.getContext('2d'), im=ctx.createImageData(W,H), D=im.data;
+  let dmin=1e9,dmax=-1e9; for(let k=2;k<pts.length;k+=4){ dmin=Math.min(dmin,pts[k]); dmax=Math.max(dmax,pts[k]); }
+  const r=Math.max(1,Math.ceil(sc*.75));
+  for(let k=0;k<pts.length;k+=4){ const px=Math.round(tx(pts[k])), py=Math.round(ty(pts[k+1])), d=pts[k+2], c=sn.col[pts[k+3]===41||pts[k+3]===42?14:pts[k+3]]||[220,220,220], sh=.45+.55*(d-dmin)/((dmax-dmin)||1);
+    for(let dy=-r;dy<=r;dy++) for(let dx=-r;dx<=r;dx++){ const xx=px+dx, yy=py+dy; if(xx<0||yy<0||xx>=W||yy>=H) continue; const j=yy*W+xx; if(d<=zb[j]) continue; zb[j]=d; const o=j*4; D[o]=c[0]*sh; D[o+1]=c[1]*sh; D[o+2]=c[2]*sh; D[o+3]=255; } }
+  ctx.putImageData(im,0,0);
+  return {img:cv, proj, tx, ty, W, H};
+}
+function cmpBuild(){
+  const g=$('cmpGrid'); g.innerHTML='';
+  const opts=S.cases.filter(c=>c.id!=='wires').map(c=>`<option value="${c.id}">${c.name.replace(/</g,'&lt;')}</option>`).join('');
+  CMP.ids.forEach((id,k)=>{ const p=document.createElement('div'); p.className='cp';
+    p.innerHTML=`<select>${opts}</select><canvas></canvas><div class="ca" style="left:8px">A</div><div class="ca" style="right:8px">P</div><div class="ct"></div>`;
+    const sel=p.querySelector('select'); sel.value=id; sel.onchange=()=>{ CMP.ids[k]=sel.value; cmpOpen(); };
+    const cv=p.querySelector('canvas');
+    cv.addEventListener('wheel',e=>{ e.preventDefault(); cmpSet(CMP.u+(e.deltaY>0?1:-1)*.04); },{passive:false});
+    // drag = window / level for this panel (left-right: width, up-down: level), double-click resets
+    let drag=null; cv.addEventListener('pointerdown',e=>{ const sn=CMP.snap[CMP.ids[k]]; if(!sn) return; drag={x:e.clientX,y:e.clientY,lo:sn.lo,hi:sn.hi}; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove',e=>{ if(!drag) return; const sn=CMP.snap[CMP.ids[k]], w0=drag.hi-drag.lo, l0=(drag.hi+drag.lo)/2, w=Math.max(4,w0*(1+(e.clientX-drag.x)/200)), l=l0-(e.clientY-drag.y)*w0/300; sn.lo=l-w/2; sn.hi=l+w/2; cmpDraw(); });
+    cv.addEventListener('pointerup',()=>{ drag=null; });
+    cv.addEventListener('dblclick',()=>{ const sn=CMP.snap[CMP.ids[k]]; if(sn){ sn.lo=sn.lo0; sn.hi=sn.hi0; cmpDraw(); } });
+    g.appendChild(p); });
+  $('cmpSt').innerHTML=CMP_NM.map((n,i)=>`<button class="ib" data-u="${i}">${n}</button>`).join('');
+  $('cmpSt').querySelectorAll('button').forEach(b=>b.onclick=()=>cmpSet(+b.dataset.u));
+}
+function cmpSet(u){ CMP.u=Math.max(-1,Math.min(5,u)); $('cmpU').value=CMP.u; cmpDraw(); }
+async function cmpOpen(){
+  $('cmp').classList.add('on'); if(!$('cmpGrid').children.length) cmpBuild();
+  const need=CMP.ids.filter(id=>!CMP.snap[id]);
+  if(need.length && !CMP.busy){ CMP.busy=true; const back=S.cur&&S.cur.id;
+    const ov=document.createElement('div'); ov.className='cload'; $('cmp').appendChild(ov);
+    // load the colour cryosection last so its colour volume stays in memory
+    need.sort((a,b)=>!!S.cases.find(c=>c.id===a).rgb-!!S.cases.find(c=>c.id===b).rgb);
+    try{ for(const id of need){ ov.textContent='loading '+S.cases.find(c=>c.id===id).name+'…'; await cmpSnap(id); } }
+    finally{ ov.remove(); CMP.busy=false; }
+    if(back && back!==S.cur.id && !CMP.ids.some(id=>S.cases.find(c=>c.id===id).rgb)) await loadCase(back);
+    $('caseSel').value=S.cur.id;
+  }
+  cmpDraw();
+}
+function cmpDraw(){
+  if(!$('cmp').classList.contains('on')) return;
+  const u=CMP.u, near=Math.max(0,Math.min(4,Math.round(u)));
+  $('cmpPos').textContent=(u<-.25?'medial to the roots':u>4.25?'distal branches':(Math.abs(u-near)<.25?'at the ':'near the ')+CMP_NM[near].toLowerCase());
+  $('cmpSt').querySelectorAll('button').forEach(b=>b.classList.toggle('on',Math.abs(+b.dataset.u-u)<.13));
+  const panels=[...$('cmpGrid').children], dpr=Math.min(window.devicePixelRatio||1,2);
+  // one mm scale for all four panels, so sizes compare directly
+  let sc=1e9; panels.forEach((p,k)=>{ const sn=CMP.snap[CMP.ids[k]]; if(!sn) return; const cv=p.querySelector('canvas'), r=cv.getBoundingClientRect();
+    const b=CMP.crop?sn.box:[0,sn.cs.dims[1]-1,0,sn.cs.dims[2]-1]; sc=Math.min(sc, r.width*dpr/(b[1]-b[0]+1), r.height*dpr/(b[3]-b[2]+1)); });
+  panels.forEach((p,k)=>{ const sn=CMP.snap[CMP.ids[k]], cv=p.querySelector('canvas'); if(!sn) return;
+    const r=cv.getBoundingClientRect(), W=Math.max(2,r.width*dpr|0), H=Math.max(2,r.height*dpr|0); if(cv.width!==W||cv.height!==H){ cv.width=W; cv.height=H; }
+    const cs=sn.cs, [X,Y,Z]=cs.dims, x=Math.round(cmpX(cs,u)), b=CMP.crop?sn.box:[0,Y-1,0,Z-1], cy=(b[0]+b[1])/2, cz=(b[2]+b[3])/2;
+    const ctx=cv.getContext('2d'), im=ctx.createImageData(W,H), D=im.data, Lb=new Int16Array(W*H), k1=255/(sn.hi-sn.lo), R=sn.rgb, RD=cs.rgb&&cs.rgb.dims;
+    for(let j=0;j<H;j++){ const z=cz+(j-H/2)/sc; for(let i=0;i<W;i++){ const y=cy+(i-W/2)/sc, o=(j*W+i)*4; D[o+3]=255;
+      if(x<0||x>=X||y<0||z<0||y>Y-1||z>Z-1) continue; const yi=Math.round(y), zi=Math.round(z), vi=zi*X*Y+yi*X+x;
+      if(R){ const xr=Math.min(RD[0]-1,2*x+1), yr=Math.min(RD[1]-1,Math.round(2*y+.5)), zr=Math.min(RD[2]-1,Math.round(2*z+.5)), q=((zr*RD[1]+yr)*RD[0]+xr)*3; D[o]=(R[q]-sn.lo)*k1; D[o+1]=(R[q+1]-sn.lo)*k1; D[o+2]=(R[q+2]-sn.lo)*k1; }
+      else { const g=Math.max(0,Math.min(255,(sn.vol[vi]-sn.lo)*k1)); D[o]=D[o+1]=D[o+2]=g; }
+      if(CMP.lab&&sn.lab){ const L=sn.lab[vi]; if(L&&(L<30||L===41||L===42||!sn.cs.labelset.find(l=>l.id===L&&l.lvl==='msk'))) Lb[j*W+i]=L; } } }
+    if(CMP.lab) for(let j=0;j<H;j++) for(let i=0;i<W;i++){ const L=Lb[j*W+i]; if(!L) continue; const c=sn.col[L===41||L===42?14:L]||[255,255,255], o=(j*W+i)*4;
+      const edge=(i&&Lb[j*W+i-1]!==L)||(i<W-1&&Lb[j*W+i+1]!==L)||(j&&Lb[(j-1)*W+i]!==L)||(j<H-1&&Lb[(j+1)*W+i]!==L), a=edge?1:.42;
+      D[o]=D[o]*(1-a)+c[0]*a; D[o+1]=D[o+1]*(1-a)+c[1]*a; D[o+2]=D[o+2]*(1-a)+c[2]*a; }
+    ctx.putImageData(im,0,0);
+    // 1 cm scale bar
+    ctx.fillStyle='#ddd'; ctx.fillRect(W-14*dpr-10*sc,H-12*dpr,10*sc,2*dpr); ctx.font=`${10*dpr}px IBM Plex Mono,monospace`; ctx.fillText('1 cm',W-14*dpr-10*sc,H-16*dpr);
+    p.querySelector('.ct').textContent=`${Math.round(Math.abs(cs.canal-x))} mm lateral of the canal`+(R?'':`  ·  W ${Math.round(sn.hi-sn.lo)} L ${Math.round((sn.hi+sn.lo)/2)}`);
+    // orientation inset (bottom-right): the segmented plexus in 3D with the current sagittal plane
+    const O=sn.ori; if(O){ const iw=ORI.W*dpr, ih=ORI.H*dpr, ix=W-iw-8*dpr, iy=H-ih-30*dpr;
+      ctx.fillStyle='rgba(10,10,14,.78)'; ctx.fillRect(ix-4*dpr,iy-4*dpr,iw+8*dpr,ih+8*dpr); ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.lineWidth=1; ctx.strokeRect(ix-4*dpr,iy-4*dpr,iw+8*dpr,ih+8*dpr);
+      ctx.drawImage(O.img,ix,iy,iw,ih);
+      ctx.save(); ctx.beginPath(); ctx.rect(ix-4*dpr,iy-4*dpr,iw+8*dpr,ih+8*dpr); ctx.clip();
+      const bb=sn.pbox, pts=[[bb[0],bb[2]],[bb[1],bb[2]],[bb[1],bb[3]],[bb[0],bb[3]]].map(([y,z])=>{ const q=O.proj(x,y,z); return [ix+O.tx(q[0])*iw/O.W, iy+O.ty(q[1])*ih/O.H]; });
+      ctx.beginPath(); pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); ctx.closePath();
+      ctx.fillStyle='rgba(245,176,65,.22)'; ctx.fill(); ctx.strokeStyle='#f5b041'; ctx.lineWidth=1.5*dpr; ctx.stroke();
+      ctx.restore(); ctx.fillStyle='#9aa'; ctx.font=`${9*dpr}px IBM Plex Mono,monospace`; ctx.fillText('sagittal plane',ix+2*dpr,iy+10*dpr); } });
+}
+$('cmpU').oninput=e=>cmpSet(+e.target.value);
+$('bCmp').onclick=()=>setMode(S.mode==='compare'?'explore':'compare');
+$('cmpLab').onclick=()=>{ CMP.lab=!CMP.lab; $('cmpLab').classList.toggle('on',CMP.lab); cmpDraw(); };
+$('cmpCrop').onclick=()=>{ CMP.crop=!CMP.crop; $('cmpCrop').classList.toggle('on',CMP.crop); cmpDraw(); };
+window.addEventListener('resize',()=>cmpDraw());
+document.addEventListener('keydown',e=>{ if(S.mode!=='compare'||e.target.tagName==='INPUT'&&e.target.type!=='range') return; if(e.key==='ArrowRight'||e.key==='ArrowDown'){ cmpSet(CMP.u+.04); e.preventDefault(); } if(e.key==='ArrowLeft'||e.key==='ArrowUp'){ cmpSet(CMP.u-.04); e.preventDefault(); } });
 function setMode(m){
   if(m==='slides' && noSlides()) m='explore';
+  $('cmp').classList.toggle('on',m==='compare'); $('bCmp').textContent=m==='compare'?'✕ Close compare':'⧉ Compare plexuses'; if(m==='compare'){ S.mode=m; $('tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===m)); cmpOpen(); return; }
   S.mode=m; $('tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
   $('drawer').classList.toggle('open', m==='slides');
   if(m==='slides' && typeof isMob==='function' && isMob()) setMV('p3d');
@@ -1102,7 +1367,7 @@ function newQuiz(){
 // ---------------------------------------------------------------- WebGL 3D
 const R3 = (()=>{
   const cv=$('c3d'), gl=cv.getContext('webgl2',{antialias:true,preserveDrawingBuffer:false});
-  if(!gl){ $('load3d').textContent='WebGL2 is not available in this browser'; return {setVolume(){},setMesh(){},replaceMesh(){},draw(){},view(){},updatePlaneTex(){},setSel(){},zoomBy(){},fit(){},quizHide(){}}; }
+  if(!gl){ $('load3d').textContent='WebGL2 is not available in this browser'; return {setVolume(){},setMesh(){},replaceMesh(){},draw(){},view(){},updatePlaneTex(){},setSel(){},zoomBy(){},fit(){},quizHide(){},setHover(){}}; }
   const M4={
     mul(a,b){const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];o[i*4+j]=s;}return o;},
     persp(f,a,n,fa){const t=1/Math.tan(f/2);return new Float32Array([t/a,0,0,0,0,t,0,0,0,0,(fa+n)/(n-fa),-1,0,0,2*fa*n/(n-fa),0]);},
@@ -1119,14 +1384,15 @@ const R3 = (()=>{
   let dims=[1,1,1], model=new Float32Array(16);
   const cam={yaw:0,pitch:0,dist:420,tgt:[0,0,0]};
   const pMesh=sh(`#version 300 es
-    in vec3 p; in vec3 n; uniform mat4 mvp; uniform mat4 m; out vec3 vn; out vec3 vp;
-    void main(){ vn=mat3(m)*n; vp=(m*vec4(p,1.)).xyz; gl_Position=mvp*vec4(p,1.); }`,
+    in vec3 p; in vec3 n; in vec3 c; uniform mat4 mvp; uniform mat4 m; out vec3 vn; out vec3 vp; out vec3 vc;
+    void main(){ vn=mat3(m)*n; vp=(m*vec4(p,1.)).xyz; vc=c; gl_Position=mvp*vec4(p,1.); }`,
    `#version 300 es
-    precision highp float; in vec3 vn; in vec3 vp; uniform vec3 col; uniform float a; uniform vec3 eye; uniform float pick; out vec4 o;
+    precision highp float; in vec3 vn; in vec3 vp; in vec3 vc; uniform vec3 col; uniform float a; uniform vec3 eye; uniform float pick; uniform float tex; out vec4 o;
     void main(){ if(pick>0.){ o=vec4(col,1.); return; }
       vec3 N=normalize(vn); vec3 V=normalize(eye-vp); if(dot(N,V)<0.) N=-N;
       vec3 L=normalize(V+vec3(.3,.5,.2)); float d=max(dot(N,L),0.); float s=pow(max(dot(N,normalize(L+V)),0.),40.);
       float rim=pow(1.-max(dot(N,V),0.),2.);
+      if(tex>0.){ vec3 b=vc*col; o=vec4(b*(.42+.7*d)+vec3(.22)*s, a); return; }   // cadaver photo colour, col = tint
       o=vec4(col*(.25+.75*d)+vec3(.35)*s+col*rim*.35, a); }`);
   const pMip=sh(`#version 300 es
     in vec2 q; out vec2 uv; void main(){ uv=q; gl_Position=vec4(q,0.,1.); }`,
@@ -1142,6 +1408,32 @@ const R3 = (()=>{
       for(int i=0;i<280;i++){ vec3 p=ro+rd*(tN+st*(float(i)+.5)); float v=texture(vol,p/dims).r; m=max(m,v); }
       float g=clamp((m-lo)/(hi-lo),0.,1.); g=pow(g,1.25);
       o=vec4(vec3(g)*vec3(.92,.96,1.)*gain, 1.); }`);
+  // translucent colour rendering of the cryosection: front-to-back compositing, opacity from local tissue boundaries
+  const pVrt=sh(`#version 300 es
+    in vec2 q; out vec2 uv; void main(){ uv=q; gl_Position=vec4(q,0.,1.); }`,
+   `#version 300 es
+    precision highp float; precision highp sampler3D; in vec2 uv; uniform mat4 ivp; uniform sampler3D rgb; uniform vec3 dims; uniform float dens; uniform float edge; out vec4 o;
+    void main(){
+      vec4 a=ivp*vec4(uv,-1.,1.); a/=a.w; vec4 b=ivp*vec4(uv,1.,1.); b/=b.w;
+      vec3 ro=a.xyz, rd=normalize(b.xyz-a.xyz);
+      vec3 t0=(vec3(0.)-ro)/rd, t1=(dims-ro)/rd; vec3 tn=min(t0,t1), tf=max(t0,t1);
+      float tN=max(max(tn.x,tn.y),tn.z), tF=min(min(tf.x,tf.y),tf.z);
+      if(tF<=max(tN,0.)){ discard; }
+      tN=max(tN,0.); float st=(tF-tN)/320.; vec3 acc=vec3(0.); float A=0.; vec3 h=1.2/dims;
+      for(int i=0;i<320;i++){ vec3 p=(ro+rd*(tN+st*(float(i)+.5)))/dims; vec4 c=texture(rgb,p); if(c.a<.5) continue;
+        float gx=length(texture(rgb,p+vec3(h.x,0,0)).rgb-texture(rgb,p-vec3(h.x,0,0)).rgb), gy=length(texture(rgb,p+vec3(0,h.y,0)).rgb-texture(rgb,p-vec3(0,h.y,0)).rgb), gz=length(texture(rgb,p+vec3(0,0,h.z)).rgb-texture(rgb,p-vec3(0,0,h.z)).rgb);
+        float al=clamp((dens+edge*(gx+gy+gz))*st,0.,1.);
+        acc+=(1.-A)*al*c.rgb; A+=(1.-A)*al; if(A>.97) break; }
+      o=vec4(acc,1.); }`);
+  let rgbTex=null, rgbFor=null;
+  function ensureRgbTex(){ if(!S.rgb){ return null; } if(rgbFor===S.rgb) return rgbTex;
+    const [X,Y,Z]=dims, out=new Uint8Array(X*Y*Z*4), t=new Float32Array(3);
+    for(let z=0,i=0;z<Z;z++) for(let y=0;y<Y;y++) for(let x=0;x<X;x++,i+=4){ if(sampleRGB(x,y,z,t)){ out[i]=t[0]; out[i+1]=t[1]; out[i+2]=t[2]; out[i+3]=(t[0]+t[1]+t[2]>30)?255:0; } }
+    if(rgbTex) gl.deleteTexture(rgbTex); rgbTex=gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D,rgbTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+    gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA8,X,Y,Z,0,gl.RGBA,gl.UNSIGNED_BYTE,out);
+    gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR); gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    for(const w of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D,w,gl.CLAMP_TO_EDGE);
+    rgbFor=S.rgb; return rgbTex; }
   const pPlane=sh(`#version 300 es
     in vec3 p; in vec2 t; uniform mat4 mvp; out vec2 vt; void main(){ vt=t; gl_Position=mvp*vec4(p,1.); }`,
    `#version 300 es
@@ -1150,7 +1442,7 @@ const R3 = (()=>{
       if(e>0.) { o=vec4(.96,.72,.24,.95); return; }
       o=vec4(c, a*(.35+.65*smoothstep(.02,.12,max(c.r,max(c.g,c.b))))); }`);
   const quad=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,quad); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
-  let volTex=null, meshes=[], sel=0, hidden=new Set(), qHide=false;
+  let volTex=null, meshes=[], sel=0, hidden=new Set(), qHide=false, hov=0;
   const planeBuf=gl.createBuffer(), planeTex=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,planeTex); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   let planeCorners=null;
@@ -1166,18 +1458,28 @@ const R3 = (()=>{
     for(const w of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D,w,gl.CLAMP_TO_EDGE);
     cam.tgt=[0,0,0]; cam.dist=Math.max(X,Y,Z)*2.3;
   }
+  // photo colour for each surface vertex: average of the cryosection just inside the structure (the side where the label is)
+  function vertCols(id,P,N){ const C=new Float32Array(P.length); C.fill(1); if(!S.rgb||!S.lab) return C;
+    const [X,Y,Z]=S.dims, t=new Float32Array(3), labAt=(x,y,z)=>{ x=Math.round(x); y=Math.round(y); z=Math.round(z); return (x<0||y<0||z<0||x>=X||y>=Y||z>=Z)?0:S.lab[z*X*Y+y*X+x]; };
+    for(let i=0;i<P.length;i+=3){ const l=Math.hypot(N[i],N[i+1],N[i+2])||1; let d=[N[i]/l,N[i+1]/l,N[i+2]/l];
+      if(labAt(P[i]+d[0]*.8,P[i+1]+d[1]*.8,P[i+2]+d[2]*.8)!==id) d=d.map(v=>-v);
+      let r=0,g=0,b=0,k=0; for(const s of [.35,.7,1.1]) if(sampleRGB(P[i]+d[0]*s,P[i+1]+d[1]*s,P[i+2]+d[2]*s,t)){ r+=t[0]; g+=t[1]; b+=t[2]; k++; }
+      if(k){ r/=k*255; g/=k*255; b/=k*255; const m=(r+g+b)/3; const sat=1.25; C[i]=Math.min(1,(m+(r-m)*sat)*1.12); C[i+1]=Math.min(1,(m+(g-m)*sat)*1.12); C[i+2]=Math.min(1,(m+(b-m)*sat)*1.12); } }
+    return C; }
+  function pack(P,N,C){ const il=new Float32Array(P.length*3); for(let i=0;i<P.length/3;i++){ il.set(P.subarray(i*3,i*3+3),i*9); il.set(N.subarray(i*3,i*3+3),i*9+3); il.set(C.subarray(i*3,i*3+3),i*9+6); } return il; }
   function setMesh(parts){
     for(const m of meshes){ gl.deleteBuffer(m.vb); gl.deleteBuffer(m.ib); }
     meshes=[]; if(!parts) { $('tag3d').textContent='MIP'; return; }
-    $('tag3d').textContent='surface + MIP';
+    $('tag3d').textContent=S.wires&&S.cur&&S.cur.wires?`fascicle wires · ${S.cur.wires.n} wires, ${S.cur.wires.m} m at life size · hover or click a wire`:'surface + MIP';
     let mn=[1e9,1e9,1e9], mx=[-1e9,-1e9,-1e9];
     for(const p of parts){
+      if(!p.oriented){ p.idx=orientFaces(p.idx); p.oriented=1; }
       const P=p.pos, I=p.idx, N=new Float32Array(P.length);
       for(let t=0;t<I.length;t+=3){ const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;
         const e1=[P[b]-P[a],P[b+1]-P[a+1],P[b+2]-P[a+2]], e2=[P[c]-P[a],P[c+1]-P[a+1],P[c+2]-P[a+2]], f=cross(e1,e2);
         for(const v of [a,b,c]){ N[v]+=f[0]; N[v+1]+=f[1]; N[v+2]+=f[2]; } }
       for(let i=0;i<P.length;i+=3){ for(let k=0;k<3;k++){ mn[k]=Math.min(mn[k],P[i+k]); mx[k]=Math.max(mx[k],P[i+k]); } }
-      const il=new Float32Array(P.length*2); for(let i=0;i<P.length/3;i++){ il.set(P.subarray(i*3,i*3+3),i*6); il.set(N.subarray(i*3,i*3+3),i*6+3); }
+      const il=pack(P,N,vertCols(p.id,P,N));
       const vb=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,vb); gl.bufferData(gl.ARRAY_BUFFER,il,gl.STATIC_DRAW);
       const ib=gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,p.idx,gl.STATIC_DRAW);
       meshes.push({id:p.id,vb,ib,n:p.idx.length,col:hexRGB((LABELS[p.id]||{c:'#cccccc'}).c).map(v=>v/255)});
@@ -1202,7 +1504,7 @@ const R3 = (()=>{
     gl.uniformMatrix4fv(gl.getUniformLocation(pMesh,'m'),false,model);
     gl.uniform3fv(gl.getUniformLocation(pMesh,'eye'),E.eye);
     gl.uniform1f(gl.getUniformLocation(pMesh,'pick'),pick?1:0);
-    const lp=gl.getAttribLocation(pMesh,'p'), ln=gl.getAttribLocation(pMesh,'n');
+    const lp=gl.getAttribLocation(pMesh,'p'), ln=gl.getAttribLocation(pMesh,'n'), lc=gl.getAttribLocation(pMesh,'c'), uTex=gl.getUniformLocation(pMesh,'tex');
     const LW=pick?null:lineageAlpha();
     const order=[];
     for(const m of meshes){ if(hidden.has(m.id)) continue; const ba=(!pick&&m.id!==sel&&LABELS[m.id]&&LABELS[m.id].a)||1; const a=Math.min(ba,LW?(LW[m.id]!==undefined?LW[m.id]:.07):1); order.push([m,a]); }
@@ -1210,14 +1512,17 @@ const R3 = (()=>{
     for(const [m,a] of order){
       if(a<1){ gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
       else { gl.disable(gl.BLEND); gl.depthMask(true); }
-      let col=m.col;
-      if(qHide) col=[.82,.78,.62];
+      let col=m.col; const TX=!pick&&!!S.rgb&&(S.tex||(m.id>=30&&m.id<99)); gl.uniform1f(uTex,TX?1:0);   // bones, muscles, artery: always cadaver colour on the cryosection
+      if(qHide&&!TX) col=[.82,.78,.62];
       else if(sel && sel!==m.id && !LW){ col=col.map(v=>v*.35+.12); }
       if(S.mode==='walk' && S.station && LABELS[m.id] && LABELS[m.id].lvl && LABELS[m.id].lvl!==S.station && !sel){ col=col.map(v=>v*.45+.08); }
+      if(!pick && hov && m.id===hov) col=col.map(v=>v*.45+.55);
       if(pick) col=[m.id/255,0,0];
+      else if(TX){ const hi=hov&&m.id===hov, dim=(sel&&sel!==m.id&&!LW)||(S.mode==='walk'&&S.station&&LABELS[m.id]&&LABELS[m.id].lvl&&LABELS[m.id].lvl!==S.station&&!sel); const f=hi?1.35:dim?.4:1; col=[f,f,f]; }
       gl.uniform3fv(gl.getUniformLocation(pMesh,'col'),col); gl.uniform1f(gl.getUniformLocation(pMesh,'a'),a);
-      gl.bindBuffer(gl.ARRAY_BUFFER,m.vb); gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp,3,gl.FLOAT,false,24,0);
-      gl.enableVertexAttribArray(ln); gl.vertexAttribPointer(ln,3,gl.FLOAT,false,24,12);
+      gl.bindBuffer(gl.ARRAY_BUFFER,m.vb); gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp,3,gl.FLOAT,false,36,0);
+      gl.enableVertexAttribArray(ln); gl.vertexAttribPointer(ln,3,gl.FLOAT,false,36,12);
+      if(lc>=0){ gl.enableVertexAttribArray(lc); gl.vertexAttribPointer(lc,3,gl.FLOAT,false,36,24); }
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib); gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_INT,0);
     }
     gl.disable(gl.BLEND); gl.depthMask(true);
@@ -1226,11 +1531,19 @@ const R3 = (()=>{
     if(!volTex) return;
     const E=eyeMats(), mvp=M4.mul(E.vp,model);
     gl.viewport(0,0,E.W,E.H); gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    if(S.mip){
+    if(S.mip && S.rgb && S.vrt===true && ensureRgbTex()){
+      gl.disable(gl.DEPTH_TEST); gl.useProgram(pVrt);
+      gl.uniformMatrix4fv(gl.getUniformLocation(pVrt,'ivp'),false,M4.inv(mvp));
+      gl.uniform3fv(gl.getUniformLocation(pVrt,'dims'),dims);
+      gl.uniform1f(gl.getUniformLocation(pVrt,'dens'),S.vrtDens!=null?S.vrtDens:.004); gl.uniform1f(gl.getUniformLocation(pVrt,'edge'),S.vrtEdge!=null?S.vrtEdge:.05);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D,rgbTex); gl.uniform1i(gl.getUniformLocation(pVrt,'rgb'),0);
+      const lq=gl.getAttribLocation(pVrt,'q'); gl.bindBuffer(gl.ARRAY_BUFFER,quad); gl.enableVertexAttribArray(lq); gl.vertexAttribPointer(lq,2,gl.FLOAT,false,0,0);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4); gl.disableVertexAttribArray(lq);
+    } else if(S.mip){
       gl.disable(gl.DEPTH_TEST); gl.useProgram(pMip);
       gl.uniformMatrix4fv(gl.getUniformLocation(pMip,'ivp'),false,M4.inv(mvp));
       gl.uniform3fv(gl.getUniformLocation(pMip,'dims'),dims);
-      gl.uniform1f(gl.getUniformLocation(pMip,'lo'),.18); gl.uniform1f(gl.getUniformLocation(pMip,'hi'),1.);
+      gl.uniform1f(gl.getUniformLocation(pMip,'lo'),S.rgb?.36:.18); gl.uniform1f(gl.getUniformLocation(pMip,'hi'),1.);
       gl.uniform1f(gl.getUniformLocation(pMip,'gain'), meshes.length&&S.mesh ? .55 : 1.);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D,volTex); gl.uniform1i(gl.getUniformLocation(pMip,'vol'),0);
       const lq=gl.getAttribLocation(pMip,'q'); gl.bindBuffer(gl.ARRAY_BUFFER,quad); gl.enableVertexAttribArray(lq); gl.vertexAttribPointer(lq,2,gl.FLOAT,false,0,0);
@@ -1283,7 +1596,12 @@ const R3 = (()=>{
   cv.addEventListener('pointerdown',e=>{ cv.setPointerCapture(e.pointerId); if(pinch(e)) return; if(tp3.size>1) return; drag={x:e.clientX,y:e.clientY,yaw:cam.yaw,pitch:cam.pitch,tgt:[...cam.tgt],moved:false,pan:R3.panMode||e.shiftKey||e.button===2||e.button===1}; });
   function camAxes(){ const cy=Math.cos(cam.pitch), b=[cy*Math.sin(cam.yaw),Math.sin(cam.pitch),cy*Math.cos(cam.yaw)];
     let r=cross([-b[0],-b[1],-b[2]],[0,1,0]); const l=Math.hypot(...r)||1; r=r.map(v=>v/l); return {r, u:cross(r,[-b[0],-b[1],-b[2]])}; }
-  cv.addEventListener('pointermove',e=>{ if(pinch(e)) return; if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; if(Math.abs(dx)+Math.abs(dy)>3) drag.moved=true;
+  let hovT=0;
+  cv.addEventListener('pointermove',e=>{ if(pinch(e)) return;
+    if(!drag && e.pointerType!=='touch' && meshes.length && S.mesh){ const now=performance.now(); if(now-hovT>50){ hovT=now;
+      const dpr=cv.width/cv.getBoundingClientRect().width, id=pickAt(e.offsetX*dpr,e.offsetY*dpr), ok=id&&LABELS[id]&&!hidden.has(id)?id:0;
+      if(S.wpaths||ok!==hov){ wtip(e,ok); } setHovW(ok); } }
+    if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; if(Math.abs(dx)+Math.abs(dy)>3) drag.moved=true;
     if(drag.pan){ const h=cv.getBoundingClientRect().height||600, k=2*cam.dist*Math.tan(.3)/h, A=camAxes();
       cam.tgt=[0,1,2].map(i=>drag.tgt[i]-A.r[i]*dx*k+A.u[i]*dy*k); }
     else { cam.yaw=drag.yaw-dx*.008; cam.pitch=Math.max(-1.5,Math.min(1.5,drag.pitch+dy*.008)); }
@@ -1294,6 +1612,7 @@ const R3 = (()=>{
       S.sel = id && S.sel!==id ? id : 0; if(S.sel) jumpToLabel(S.sel); buildLegend(); setSel(S.sel,S.hidden); renderAll();
     }
     drag=null; });
+  cv.addEventListener('pointerleave',()=>{ wtip(null,0); setHovW(0); });
   cv.addEventListener('contextmenu',e=>e.preventDefault());
   cv.addEventListener('wheel',e=>{ e.preventDefault(); zoomBy(e.deltaY>0?1.1:1/1.1); },{passive:false});
   function zoomBy(f){ cam.dist=Math.max(25,Math.min(2000,cam.dist*f)); renderAll(); }
@@ -1318,16 +1637,17 @@ const R3 = (()=>{
     const i0=meshes.findIndex(m=>m.id===id);
     if(i0>=0){ gl.deleteBuffer(meshes[i0].vb); gl.deleteBuffer(meshes[i0].ib); meshes.splice(i0,1); }
     if(!I.length) return;
+    I=orientFaces(I);
     const N=new Float32Array(P.length);
     for(let t=0;t<I.length;t+=3){ const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;
       const f=cross([P[b]-P[a],P[b+1]-P[a+1],P[b+2]-P[a+2]],[P[c]-P[a],P[c+1]-P[a+1],P[c+2]-P[a+2]]);
       for(const v of [a,b,c]){ N[v]+=f[0]; N[v+1]+=f[1]; N[v+2]+=f[2]; } }
-    const il=new Float32Array(P.length*2); for(let i=0;i<P.length/3;i++){ il.set(P.subarray(i*3,i*3+3),i*6); il.set(N.subarray(i*3,i*3+3),i*6+3); }
+    const il=pack(P,N,vertCols(id,P,N));
     const vb=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,vb); gl.bufferData(gl.ARRAY_BUFFER,il,gl.STATIC_DRAW);
     const ib=gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);
     meshes.push({id,vb,ib,n:I.length,col:hexRGB((LABELS[id]||{c:'#cccccc'}).c).map(v=>v/255)});
   }
-  return {setVolume,setMesh,replaceMesh,draw,view,updatePlaneTex,setSel,zoomBy,fit,panMode:false,quizHide:v=>{qHide=v;}};
+  return {setVolume,setMesh,replaceMesh,draw,view,updatePlaneTex,setSel,zoomBy,fit,panMode:false,quizHide:v=>{qHide=v;},setHover:v=>{hov=v;}};
 })();
 $('bSchem').onclick=async()=>{ if(ED.on) toggleEdit(false); S.schem=!S.schem; $('bSchem').classList.toggle('on',S.schem); $('tag3d').textContent=S.schem?'ideal schematic':'surface + MIP'; await loadCase(S.cur.id,true); $('status').textContent=S.schem?'Ideal schematic · calibre conserved through splits and merges':S.cur.desc; };
 $('bHelp').onclick=()=>{ HELP.on=!HELP.on; updateHelp(); };
@@ -1419,9 +1739,18 @@ function buildRoiList(){
     h+=`<h5>${title}</h5><div class="rbtns ${mode}">`+items.map(([id,n])=>{ const c=roiCount(id), need=mode==='quick'?1:mode==='tri'?6:2;
       return `<button class="rb ${id===cur?'cur':''} ${c>=need?'ok':''}" data-l="${id}" style="--c:${roiCol(id)}" title="${roiName(id)}"><i></i>${n}<span>${c||''}</span></button>`; }).join('')+'</div>';
   }
-  h+=`<div class="rtr"><button class="ib on" id="rTrace" title="Trace every structure from its seed ROIs along the bright nerve signal, here in the browser">▶ Trace</button><button class="ib" id="rSave" title="Keep this trace as the case's segmentation (everyone opening the playground sees it)">Save trace</button><button class="ib" id="rClear" title="Back to the case's built-in segmentation">Revert</button></div><div class="rstat" id="rStat">${TRACE.msg||''}</div>`;
+  const strict=!!(S.cur&&(S.cur.strict||S.cur.rgb));
+  if(strict) h+=`<div class="rstat" style="opacity:.85">Strict mode: your ROIs are kept exactly and joined by smooth tubes that morph from one painted cross-section to the next. Separate blobs on the same slice = separate fascicles.</div>`;
+  h+=`<div class="rstat" style="opacity:.85">${ED.db?'ROIs save to the shared store ✓':window.BP_NOSLIDES?'ROIs you add are kept in this browser only.':'⚠ The shared store is not reachable from this page: ROIs are kept in this browser only. Use “Export ROIs” and send me the file, or open the playground from its normal link.'} <button class="ib" id="rExp" style="margin-left:6px">Export ROIs</button></div>`;
+  h+=`<div class="rtr"><button class="ib on" id="rTrace" title="${strict?'Join your painted ROIs with smooth tubes (no image-based path finding)':'Trace every structure from its seed ROIs along the bright nerve signal, here in the browser'}">▶ Trace</button><button class="ib" id="rSave" title="Keep this trace as the case's segmentation (everyone opening the playground sees it)">Save trace</button><button class="ib" id="rClear" title="Back to the case's built-in segmentation">Revert</button></div><div class="rstat" id="rStat">${TRACE.msg||''}</div>`;
   el.innerHTML=h;
   el.querySelectorAll('.rb[data-l]').forEach(d=>d.onclick=()=>{ ED.roiL=+d.dataset.l; buildRoiList(); renderAll(); });
+  $('rExp').onclick=async()=>{ const rs=ED.rois.filter(r=>r.case===S.cur.id), name=`rois-${S.cur.id}-${new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')}.json`;
+    let dl=null; try{ dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null; }catch(e){}
+    if(dl){ try{ await dl.save({filename:name, data:JSON.stringify(rs)}); TRACE.msg=`exported ${rs.length} ROIs`; }catch(e){ TRACE.msg='export cancelled'; } }
+    else if(!window.claude){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(rs)],{type:'application/json'})); a.download=name; document.body.appendChild(a); a.click(); a.remove(); TRACE.msg=`exported ${rs.length} ROIs`; }
+    else { try{ await navigator.clipboard.writeText(JSON.stringify(rs)); TRACE.msg=`downloads are not available here — copied ${rs.length} ROIs to the clipboard instead; paste them to Claude`; }catch(e){ TRACE.msg='could not export from this view'; } }
+    buildRoiList(); };
   $('rTrace').onclick=()=>runTrace(); $('rSave').onclick=()=>saveTrace(); $('rClear').onclick=()=>revertTrace();
   $('rSave').disabled=!TRACE.items;
 }
@@ -1434,14 +1763,22 @@ async function addRoi(st){
   const step=Math.max(1,Math.ceil(P.length/40)), pts=P.filter((_,i)=>i%step===0).map(p=>p.map(v=>+v.toFixed(1)));
   const L=st.L, r={id:'r'+Date.now()+'-'+Math.random().toString(36).slice(2,6), case:S.cur.id, L, p:c.map(v=>+v.toFixed(2)), pts, r:st.r, t:Date.now(), n:roiCount(L)+1};
   ED.rois.push(r); roiAdvance(); buildRoiList(); renderAll();
-  if(ED.db){ try{ await ED.db.collection('rois').doc(r.id).set({...r,p:JSON.stringify(r.p),pts:JSON.stringify(r.pts)}); setEdStat(); return; }catch(e){ console.warn(e); } }
-  try{ localStorage.setItem('bp-rois-'+S.cur.id, JSON.stringify(ED.rois)); }catch(e){}
+  if(ED.db){ try{ await ED.db.collection('rois').doc(r.id).set({...r,p:JSON.stringify(r.p),pts:JSON.stringify(r.pts)}); setEdStat(); return; }catch(e){ console.warn(e);
+    TRACE.msg='⚠ could not save that ROI to the shared store — kept in this browser; it will upload next time the case opens'; buildRoiList(); } }
+  try{ const k='bp-rois-'+S.cur.id, prev=JSON.parse(localStorage.getItem(k)||'[]'); if(!prev.some(x=>x.id===r.id)) prev.push(r); localStorage.setItem(k, JSON.stringify(prev)); }catch(e){}
 }
 async function delRoi(r){ if(ED.db){ try{ await ED.db.collection('rois').doc(r.id).delete(); }catch(e){} } try{ localStorage.setItem('bp-rois-'+S.cur.id, JSON.stringify(ED.rois)); }catch(e){} }
 async function loadRois(){
   let recs=null;
   if(ED.db){ try{ const q=await ED.db.collection('rois').where('case','==',S.cur.id).get(); recs=(q.docs||q).map(d=>(d.data?d.data():d)).map(r=>({...r,p:typeof r.p==='string'?JSON.parse(r.p):r.p,pts:typeof r.pts==='string'?JSON.parse(r.pts):(r.pts||null)})); }catch(e){ console.warn(e); } }
-  if(!recs){ try{ recs=JSON.parse(localStorage.getItem('bp-rois-'+S.cur.id)||'[]'); }catch(e){ recs=[]; } }
+  let local=[]; try{ local=JSON.parse(localStorage.getItem('bp-rois-'+S.cur.id)||'[]'); }catch(e){}
+  if(!recs && S.cur.roisFile){ try{ const r=await fetch(S.cur.roisFile); if(r.ok){ const base=await r.json(), have=new Set(base.map(x=>x.id)); recs=base.concat(local.filter(x=>x&&x.id&&!have.has(x.id))); } }catch(e){} }
+  if(!recs) recs=local;
+  else if(local.length){ // ROIs that only reached this browser (a shared-store save failed): merge them and try to upload again
+    const have=new Set(recs.map(r=>r.id)), miss=local.filter(r=>r&&r.id&&!have.has(r.id)&&r.case===S.cur.id);
+    if(miss.length){ recs=recs.concat(miss); let up=0;
+      for(const r of miss){ try{ await ED.db.collection('rois').doc(r.id).set({...r,p:JSON.stringify(r.p),pts:JSON.stringify(r.pts)}); up++; }catch(e){ console.warn(e); } }
+      TRACE.msg=`recovered ${miss.length} ROI${miss.length>1?'s':''} kept in this browser`+(up===miss.length?' and saved them to the shared store':` (${miss.length-up} still only in this browser)`); } }
   ED.rois=recs.filter(r=>!(r.t<=(S.cur.roisBakedUntil||0))).sort((a,b)=>a.t-b.t); buildRoiList(); renderAll();
 }
 function drawRois(){
@@ -1599,11 +1936,139 @@ function traceCaseJS(rois, onStep){
       for(const q of Q) stampTube([q],3,3,35); items.push({L:35,k:'s',A,B,C,th:3}); } else if(pm) tube(pm,3,6,35); });
   return {T,items,steps};
 }
+// ---- strict ROI interpolation (cryosection cases): the painted ROIs ARE the nerve. ROIs of one structure on the same sagittal
+// slice form a level; separate blobs on a level are separate fascicles. Each blob is joined to its nearest blob(s) on the next
+// level by a smooth tube whose cross-section morphs from one painted shape to the other (signed-distance interpolation).
+function traceStrictJS(rois){
+  const [X,Y,Z]=S.dims, XY=X*Y, N=X*Y*Z, canal=S.cur.canal!=null?S.cur.canal:X/2, T=new Uint8Array(N);
+  const DL=L=>(L===41||L===42)?14:(L===22?9:L), lat=x=>Math.abs(canal-x);
+  const set=(x,y,z,L,force)=>{ x=Math.round(x); y=Math.round(y); z=Math.round(z); if(x<0||y<0||z<0||x>=X||y>=Y||z>=Z) return; const i=z*XY+y*X+x; if(force||!T[i]) T[i]=L; };
+  // 1. each ROI -> painted cells on its sagittal slice
+  const cellsOf=r=>{ const P=(r.pts&&r.pts.length?r.pts:[r.p]), rr=r.r||1.5, out=new Set(), segs=[];
+    for(let i=0;i<P.length;i++){ const a=P[i], b=P[Math.min(i+1,P.length-1)]; segs.push([a,b]); }
+    let y0=1e9,y1=-1e9,z0=1e9,z1=-1e9; for(const q of P){ y0=Math.min(y0,q[1]); y1=Math.max(y1,q[1]); z0=Math.min(z0,q[2]); z1=Math.max(z1,q[2]); }
+    let plen=0; for(let i=1;i<P.length;i++) plen+=Math.hypot(P[i][1]-P[i-1][1],P[i][2]-P[i-1][2]);
+    const gap=P.length>3?Math.hypot(P[0][1]-P[P.length-1][1],P[0][2]-P[P.length-1][2]):1e9, closed=gap<=Math.max(2.5,3*rr) && plen>3*gap;
+    const inPoly=(y,z)=>{ let c=false; for(let i=0,j=P.length-1;i<P.length;j=i++){ const yi=P[i][1],zi=P[i][2],yj=P[j][1],zj=P[j][2];
+      if(((zi>z)!==(zj>z)) && (y<(yj-yi)*(z-zi)/(zj-zi)+yi)) c=!c; } return c; };
+    for(let y=Math.floor(y0-rr);y<=Math.ceil(y1+rr);y++) for(let z=Math.floor(z0-rr);z<=Math.ceil(z1+rr);z++){
+      if(closed && inPoly(y,z)){ out.add(y*100000+z); continue; }
+      for(const [a,b] of segs){ const dy=b[1]-a[1], dz=b[2]-a[2], L2=dy*dy+dz*dz; let t=L2?((y-a[1])*dy+(z-a[2])*dz)/L2:0; t=t<0?0:t>1?1:t;
+        if((y-a[1]-t*dy)**2+(z-a[2]-t*dz)**2<=rr*rr){ out.add(y*100000+z); break; } } }
+    return out; };
+  const fillHoles=cells=>{ let y0=1e9,y1=-1e9,z0=1e9,z1=-1e9; for(const k of cells){ const y=Math.floor(k/100000), z=k-y*100000; y0=Math.min(y0,y); y1=Math.max(y1,y); z0=Math.min(z0,z); z1=Math.max(z1,z); }
+    y0--; z0--; y1++; z1++; const out=new Set(), st=[y0*100000+z0]; out.add(st[0]);
+    while(st.length){ const k=st.pop(), y=Math.floor(k/100000), z=k-y*100000; for(const [dy,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){ const yy=y+dy, zz=z+dz, kk=yy*100000+zz;
+      if(yy<y0||yy>y1||zz<z0||zz>z1||out.has(kk)||cells.has(kk)) continue; out.add(kk); st.push(kk); } }
+    for(let y=y0;y<=y1;y++) for(let z=z0;z<=z1;z++){ const k=y*100000+z; if(!out.has(k)) cells.add(k); } return cells; };
+  // 2. levels and fascicle blobs per structure
+  const byL={};
+  // each ROI is its own fascicle; two ROIs on one slice merge only if they overlap a lot (the same fascicle painted twice)
+  for(const r of rois){ const L=r.L, x=r.p[0]; const lv=(byL[L]=byL[L]||[]); let g=lv.find(l=>Math.abs(l.x-x)<0.75); if(!g){ g={x:0,n:0,fas:[]}; lv.push(g); }
+    g.x=(g.x*g.n+x)/(g.n+1); g.n++; const c=fillHoles(cellsOf(r));
+    const f=g.fas.find(f=>{ let o=0; for(const k of c) if(f.has(k)) o++; return o>0.3*Math.min(c.size,f.size); });
+    if(f) for(const k of c) f.add(k); else g.fas.push(c); }
+  const comps=cells=>{ const left=new Set(cells), out=[]; for(const c0 of cells){ if(!left.has(c0)) continue; const st=[c0], cc=[]; left.delete(c0);
+      while(st.length){ const c=st.pop(); cc.push(c); const y=Math.floor(c/100000), z=c-y*100000;
+        for(const [dy,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){ const k=(y+dy)*100000+z+dz; if(left.has(k)){ left.delete(k); st.push(k); } } }
+      out.push(cc.map(k=>{ const y=Math.floor(k/100000); return [y,k-y*100000]; })); } return out; };
+  const PAD=10;
+  function mkBlob(cells,x,L){ if(cells.length<10){ let my=0,mz=0; for(const [y,z] of cells){ my+=y; mz+=z; } my/=cells.length; mz/=cells.length; const have=new Set(cells.map(([y,z])=>y*100000+z));
+      for(let y=Math.floor(my-2);y<=Math.ceil(my+2);y++) for(let z=Math.floor(mz-2);z<=Math.ceil(mz+2);z++) if((y-my)**2+(z-mz)**2<=1.6*1.6 && !have.has(y*100000+z)){ cells.push([y,z]); have.add(y*100000+z); } }
+    let sy=0,sz=0; for(const [y,z] of cells){ sy+=y; sz+=z; } const cy=sy/cells.length, cz=sz/cells.length;
+    let y0=1e9,y1=-1e9,z0=1e9,z1=-1e9; for(const [y,z] of cells){ y0=Math.min(y0,y); y1=Math.max(y1,y); z0=Math.min(z0,z); z1=Math.max(z1,z); }
+    const oy=y0-PAD, oz=z0-PAD, ny=y1-y0+1+2*PAD, nz=z1-z0+1+2*PAD, inside=new Uint8Array(ny*nz);
+    for(const [y,z] of cells) inside[(y-oy)*nz+(z-oz)]=1;
+    const ins=[], bnd=[]; for(const [y,z] of cells){ ins.push([y,z]); }
+    for(let a=0;a<ny;a++) for(let b=0;b<nz;b++) if(!inside[a*nz+b]){ for(const [da,db] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a2=a+da,b2=b+db; if(a2>=0&&b2>=0&&a2<ny&&b2<nz&&inside[a2*nz+b2]){ bnd.push([a+oy,b+oz]); break; } } }
+    const sdf=new Float32Array(ny*nz);
+    for(let a=0;a<ny;a++) for(let b=0;b<nz;b++){ const y=a+oy, z=b+oz, IN=inside[a*nz+b]; let m=1e9; for(const [qy,qz] of (IN?bnd:ins)){ const d=(qy-y)**2+(qz-z)**2; if(d<m) m=d; }
+      m=Math.sqrt(m)-.5; sdf[a*nz+b]=IN?-m:m; }
+    return {L,x,c:[x,cy,cz],cells,oy,oz,ny,nz,sdf,tan:[0,0,0],edges:0}; }
+  const samp=(B,y,z)=>{ const a=y-B.oy, b=z-B.oz; if(a<0||b<0||a>B.ny-1||b>B.nz-1){ const dy=Math.max(0,-a,a-(B.ny-1)), dz=Math.max(0,-b,b-(B.nz-1)); return PAD-1+Math.hypot(dy,dz); }
+    const a0=Math.min(Math.floor(a),B.ny-2), b0=Math.min(Math.floor(b),B.nz-2), fa=a-a0, fb=b-b0, g=(i,j)=>B.sdf[(a0+i)*B.nz+b0+j];
+    return (g(0,0)*(1-fb)+g(0,1)*fb)*(1-fa)+(g(1,0)*(1-fb)+g(1,1)*fb)*fa; };
+  const LV={}; for(const L in byL){ LV[L]=byL[L].sort((a,b)=>lat(a.x)-lat(b.x)).map(g=>g.fas.map(f=>mkBlob([...fillHoles(f)].map(k=>{ const y=Math.floor(k/100000); return [y,k-y*100000]; }),g.x,+L))); }
+  // 3. edges: level k -> level k+1 of each structure, then joins between structures
+  const E=[], d3=(a,b)=>Math.hypot(a.c[0]-b.c[0],a.c[1]-b.c[1],a.c[2]-b.c[2]);
+  const link=(a,b,L)=>{ E.push({a,b,L}); };
+  function matchLevels(A,B,L){ const used=new Set();
+    if(A.length===B.length && A.length<=6){ let best=null; const perm=(arr,k)=>{ if(k===arr.length){ const c=arr.reduce((s,j,i)=>s+d3(A[i],B[j]),0); if(!best||c<best[0]) best=[c,arr.slice()]; return; }
+        for(let i=k;i<arr.length;i++){ [arr[k],arr[i]]=[arr[i],arr[k]]; perm(arr,k+1); [arr[k],arr[i]]=[arr[i],arr[k]]; } }; perm(B.map((_,i)=>i),0); best[1].forEach((j,i)=>link(A[i],B[j],L)); return; }
+    for(const a of A){ const b=B.slice().sort((p,q)=>d3(a,p)-d3(a,q))[0]; link(a,b,L); used.add(b); }
+    for(const b of B) if(!used.has(b)){ const a=A.slice().sort((p,q)=>d3(b,p)-d3(b,q))[0]; link(a,b,L); } }
+  for(const L in LV){ const lv=LV[L]; for(let k=0;k<lv.length-1;k++) matchLevels(lv[k],lv[k+1],DL(+L)); }
+  const all=L=>(LV[L]||[]).flat(), first=L=>LV[L]&&LV[L].length?LV[L][0]:null, last=L=>LV[L]&&LV[L].length?LV[L][LV[L].length-1]:null;
+  const nearest=(b,Bs)=>Bs.slice().sort((p,q)=>d3(b,p)-d3(b,q))[0];
+  // join an end level to a start level so that no blob on either side is left loose. drawAs(a,b) gives the label of each tube.
+  function joinAll(As,Bs,drawAs){ if(!As||!Bs||!As.length||!Bs.length) return; const hit=new Set();
+    for(const a of As){ const b=nearest(a,Bs); link(a,b,drawAs(a,b)); hit.add(b); }
+    for(const b of Bs) if(!hit.has(b)){ const a=nearest(b,As); link(a,b,drawAs(a,b)); } }
+  // roots -> their trunk (drawn as the root)
+  for(const [r,t] of [[1,6],[2,6],[3,7],[4,8],[5,8]]) if(LV[r]&&LV[t]) joinAll(last(r),first(t),()=>t);
+  // trunks -> divisions -> cords. Each distal division blob goes to the nearest cord start; those feeding the posterior cord
+  // become posterior divisions (and so does every division blob proximal to them).
+  const TR=[6,7,8].filter(t=>LV[t]).flatMap(t=>last(t)), CO=[10,11,12].filter(c=>LV[c]).flatMap(c=>first(c));
+  const post=new Set();
+  // anatomy quota: 6 division fascicles -> 2 per trunk proximally; 3 to the posterior cord, 2 to the lateral, 1 to the medial distally
+  function quota(As,Bs,Q){ const labs=Object.keys(Q).map(Number).filter(l=>Bs.some(b=>b.L===l)); if(As.length!==labs.reduce((s,l)=>s+Q[l],0)||As.length>7) return null;
+    const near=(a,l)=>nearest(a,Bs.filter(b=>b.L===l)); let best=null; const cur=[], cnt={};
+    const go=i=>{ if(i===As.length){ const c=cur.reduce((s,l,k)=>s+d3(As[k],near(As[k],l)),0); if(!best||c<best[0]) best=[c,cur.slice()]; return; }
+      for(const l of labs){ if((cnt[l]||0)>=Q[l]) continue; cnt[l]=(cnt[l]||0)+1; cur.push(l); go(i+1); cur.pop(); cnt[l]--; } };
+    go(0); return best?best[1].map((l,k)=>[As[k],near(As[k],l)]):null; }
+  if(LV[9]){
+    const dEnd=last(9), dStart=first(9);
+    const qEnd=quota(dEnd,CO,{10:2,11:3,12:1}), qStart=quota(dStart,TR,{6:2,7:2,8:2});
+    if(qEnd) for(const [d,c] of qEnd){ if(c.L===11) post.add(d); }
+    else if(CO.length){ for(const d of dEnd){ const c=nearest(d,CO); if(c.L===11) post.add(d); }
+      const hit=new Set(); for(const d of dEnd){ const c=nearest(d,CO); hit.add(c); }
+      for(const c of CO) if(!hit.has(c)){ const d=nearest(c,dEnd); if(c.L===11) post.add(d); } }
+    // carry "posterior" proximally along the division chains
+    for(let k=LV[9].length-2;k>=0;k--) for(const e of E) if(e.a.L===9&&e.b.L===9&&post.has(e.b)&&LV[9][k].includes(e.a)) post.add(e.a);
+    for(const e of E) if(e.a.L===9&&e.b.L===9) e.L=post.has(e.a)&&post.has(e.b)?22:9;
+    if(qStart) for(const [d,t] of qStart) link(t,d,t.L); else joinAll(TR,dStart,(t,d)=>t.L);
+    if(qEnd) for(const [d,c] of qEnd) link(d,c,post.has(d)?22:9); else joinAll(dEnd,CO,(d,c)=>post.has(d)?22:9);
+  } else joinAll(TR,CO,(t,c)=>c.L);
+  // branches arise from their parent (drawn as the branch); every first-level fascicle gets its own connection
+  const MR=!!(LV[41]||LV[42]);
+  const PAR={13:[10],15:[12],16:[11],17:[11],21:[11],20:[10,12],19:[6],41:[10],42:[12],14:MR?[]:[10,12]};
+  for(const c in PAR) if(LV[c]){ const P=PAR[c].filter(p=>LV[p]).flatMap(all); if(P.length) for(const b of first(c)) link(nearest(b,P),b,DL(+c)); }
+  if(MR&&LV[14]) for(const r of [41,42]) if(LV[r]) joinAll(last(r),first(14),()=>14);
+  // long thoracic: from the nearest root (C5-C7)
+  if(LV[18]){ const P=[1,2,3].filter(p=>LV[p]).flatMap(all); if(P.length) for(const b of first(18)) link(nearest(b,P),b,18); }
+  // tangents for smooth curves
+  const nv=v=>{ const n=Math.hypot(...v)||1; return v.map(q=>q/n); };
+  for(const e of E){ const dir=nv([0,1,2].map(k=>e.b.c[k]-e.a.c[k])); for(const B of [e.a,e.b]){ for(let k=0;k<3;k++) B.tan[k]+=dir[k]; B.edges++; } }
+  for(const L in LV) for(const B of LV[L].flat()) B.tan=nv(B.tan);
+  // 4. draw: painted cells exactly, then morphing tubes
+  const steps=[];
+  steps.push(()=>{ for(const L in LV) for(const B of LV[L].flat()) for(const [y,z] of B.cells) set(B.x,y,z,post.has(B)?22:DL(+L),true); });
+  function tube(e){ const {a,b,L}=e, len=d3(a,b), n=Math.max(2,Math.ceil(len*2.5));
+    const m0=a.tan.map(v=>v*len), m1=b.tan.map(v=>v*len);
+    const qy0=Math.min(a.oy-a.c[1],b.oy-b.c[1]), qy1=Math.max(a.oy+a.ny-a.c[1],b.oy+b.ny-b.c[1]), qz0=Math.min(a.oz-a.c[2],b.oz-b.c[2]), qz1=Math.max(a.oz+a.nz-a.c[2],b.oz+b.nz-b.c[2]);
+    for(let i=1;i<n;i++){ const t=i/n, t2=t*t, t3=t2*t, h00=2*t3-3*t2+1, h10=t3-2*t2+t, h01=-2*t3+3*t2, h11=t3-t2;
+      const c=[0,1,2].map(k=>h00*a.c[k]+h10*m0[k]+h01*b.c[k]+h11*m1[k]);
+      // direction of travel here: the more it runs within the sagittal plane, the thicker the stamp across slices
+      const dd=[0,1,2].map(k=>(6*t2-6*t)*a.c[k]+(3*t2-4*t+1)*m0[k]+(-6*t2+6*t)*b.c[k]+(3*t2-2*t)*m1[k]), dl=Math.hypot(...dd)||1, tx=Math.abs(dd[0])/dl;
+      const rEq=Math.sqrt(((1-t)*a.cells.length+t*b.cells.length)/Math.PI), th=Math.max(0,Math.round(rEq*Math.sqrt(Math.max(0,1-tx*tx))));
+      const y0=Math.floor(c[1]+qy0), y1=Math.ceil(c[1]+qy1), z0=Math.floor(c[2]+qz0), z1=Math.ceil(c[2]+qz1);
+      for(let y=y0;y<=y1;y++) for(let z=z0;z<=z1;z++){ const qy=y-c[1], qz=z-c[2];
+        const v=(1-t)*samp(a,a.c[1]+qy,a.c[2]+qz)+t*samp(b,b.c[1]+qy,b.c[2]+qz); if(v<=0) for(let dx=-th;dx<=th;dx++) set(c[0]+dx,y,z,L); } } }
+  const per=Math.max(1,Math.ceil(E.length/20)); for(let i=0;i<E.length;i+=per) steps.push(()=>{ for(const e of E.slice(i,i+per)) tube(e); });
+  const items=[]; steps.push(()=>{ const by={}; for(let i=0;i<N;i++) if(T[i]) (by[T[i]]=by[T[i]]||[]).push(i);
+    for(const L in by){ const a=by[L]; let prev=0, s=''; for(const i of a){ s+=(i-prev).toString(36)+','; prev=i; } items.push({L:+L,k:'v',d:s}); } });
+  const adj=new Map(); for(const e of E){ for(const [p,q] of [[e.a,e.b],[e.b,e.a]]){ if(!adj.has(p)) adj.set(p,[]); adj.get(p).push(q); } }
+  const seen=new Set(), st=[1,2,3,4,5].filter(r=>LV[r]).flatMap(all); st.forEach(b=>seen.add(b));
+  while(st.length){ const b=st.pop(); for(const q of adj.get(b)||[]) if(!seen.has(q)){ seen.add(q); st.push(q); } }
+  const loose={}; if(seen.size) for(const L in LV) if(+L<30) for(const B of LV[L].flat()) if(!seen.has(B)) (loose[L]=loose[L]||[]).push(Math.round(lat(B.x)));
+  return {T,items,steps,nE:E.length,nB:Object.values(LV).flat(2).length,loose};
+}
 function replayItems(items){ // rebuild a saved trace without re-routing
   const [X,Y,Z]=S.dims, XY=X*Y, T=new Uint8Array(X*Y*Z);
   const stamp=(c,r,L)=>{ const R=Math.ceil(r); for(let z=Math.floor(c[0]-R);z<=c[0]+R;z++) for(let y=Math.floor(c[1]-R);y<=c[1]+R;y++) for(let x=Math.floor(c[2]-R);x<=c[2]+R;x++){
       if(z<0||y<0||x<0||z>=Z||y>=Y||x>=X) continue; if((z-c[0])**2+(y-c[1])**2+(x-c[2])**2>r*r) continue; const i=z*XY+y*X+x; if(!T[i]) T[i]=L; } };
   for(const it of items){
+    if(it.k==='v'){ let i=0; for(const t of it.d.split(',')){ if(!t) continue; i+=parseInt(t,36); if(!T[i]) T[i]=it.L; } continue; }
     if(it.k==='t'){ const P=[]; for(let i=0;i<it.P.length;i+=3) P.push(it.P.slice(i,i+3)); const seg=[];
       for(let i=0;i<P.length-1;i++){ const a=P[i], b=P[i+1], m=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])*2)); for(let j=0;j<m;j++) seg.push(a.map((v,k)=>v+(b[k]-v)*j/m)); }
       seg.push(P[P.length-1]); seg.forEach((c,i)=>stamp(c,it.r0+(it.r1-it.r0)*i/Math.max(seg.length-1,1),it.L)); }
@@ -1624,10 +2089,11 @@ function applyTraceLab(T, items){
 async function runTrace(){
   const rois=ED.rois.filter(r=>r.case===S.cur.id); if(!rois.length){ TRACE.msg='place some ROIs first'; buildRoiList(); return; }
   TRACE.msg='preparing the nerve-contrast map…'; buildRoiList(); await new Promise(r=>setTimeout(r,30));
-  const t0=performance.now(); const job=traceCaseJS(rois);
+  const t0=performance.now(); const strict=!!(S.cur.strict||S.cur.rgb); const job=strict?traceStrictJS(rois):traceCaseJS(rois);
   for(let i=0;i<job.steps.length;i++){ TRACE.msg=`tracing… ${Math.round(i/job.steps.length*100)} %`; const el=$('rStat'); if(el) el.textContent=TRACE.msg; await new Promise(r=>setTimeout(r,0)); job.steps[i](); }
   TRACE.items=job.items; applyTraceLab(job.T, job.items);
-  TRACE.msg=`traced ${new Set(job.items.map(i=>i.L)).size} structures in ${((performance.now()-t0)/1000).toFixed(1)} s · not saved yet`; buildRoiList(); renderAll();
+  const lz=strict?Object.entries(job.loose||{}).map(([L,xs])=>`${roiName(+L)} (${xs.length} blob${xs.length>1?'s':''}, ${[...new Set(xs)].slice(0,4).join(', ')} mm lat.)`):[];
+  TRACE.msg=(strict?`ROI interpolation: ${job.nB} painted fascicle blobs, ${job.nE} tubes · `+(lz.length?`⚠ not connected to a root: ${lz.join('; ')} · `:'all connected to the roots · '):'')+`traced ${new Set(job.items.map(i=>i.L)).size} structures in ${((performance.now()-t0)/1000).toFixed(1)} s · not saved yet`; buildRoiList(); renderAll();
 }
 async function saveTrace(){
   if(!TRACE.items) return; const rec={case:S.cur.id, t:Date.now(), items:JSON.stringify(TRACE.items), nroi:ED.rois.length};
@@ -1666,14 +2132,14 @@ function surfaceNets(L){
   const [X,Y,Z]=S.dims, lab=S.lab; let x0=1e9,y0=1e9,z0=1e9,x1=-1,y1=-1,z1=-1;
   for(let z=0,i=0;z<Z;z++) for(let y=0;y<Y;y++) for(let x=0;x<X;x++,i++) if(lab[i]===L){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; if(z<z0)z0=z; if(z>z1)z1=z; }
   if(x1<0) return {pos:new Float32Array(0),idx:new Uint32Array(0)};
-  x0-=2;y0-=2;z0-=2;x1+=2;y1+=2;z1+=2; const nx=x1-x0+1, ny=y1-y0+1, nz=z1-z0+1, N=nx*ny*nz;
+  x0-=4;y0-=4;z0-=4;x1+=4;y1+=4;z1+=4; const nx=x1-x0+1, ny=y1-y0+1, nz=z1-z0+1, N=nx*ny*nz;
   let f=new Float32Array(N);
   for(let z=0;z<nz;z++) for(let y=0;y<ny;y++) for(let x=0;x<nx;x++){ const X_=x+x0,Y_=y+y0,Z_=z+z0;
     if(X_>=0&&Y_>=0&&Z_>=0&&X_<X&&Y_<Y&&Z_<Z&&lab[Z_*X*Y+Y_*X+X_]===L) f[(z*ny+y)*nx+x]=1; }
   const blur=(a)=>{ const b=new Float32Array(N); const s=[1,nx,nx*ny];
     for(const st of s){ for(let i=0;i<N;i++){ b[i]=(a[i-st]||0)*.25+a[i]*.5+(a[i+st]||0)*.25; } a.set(b); } return a; };
-  blur(f); blur(f);
-  const vid=new Int32Array(N).fill(-1), pos=[]; const iso=0.35;
+  blur(f); blur(f); blur(f); blur(f);   // ~1.4 mm Gaussian: fills 1-voxel pits and steps before the surface is built
+  const vid=new Int32Array(N).fill(-1), pos=[]; const iso=0.3;
   const off=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
   const edges=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
   for(let z=0;z<nz-1;z++) for(let y=0;y<ny-1;y++) for(let x=0;x<nx-1;x++){
@@ -1693,12 +2159,8 @@ function surfaceNets(L){
       if(a){ idx.push(q[0],q[1],q[2],q[0],q[2],q[3]); } else { idx.push(q[0],q[2],q[1],q[0],q[3],q[2]); }
     }
   }
-  // two passes of Laplacian smoothing
-  let P=new Float32Array(pos); const nb=Array.from({length:P.length/3},()=>new Set());
-  for(let t=0;t<idx.length;t+=3){ const a=idx[t],b=idx[t+1],c=idx[t+2]; nb[a].add(b);nb[a].add(c);nb[b].add(a);nb[b].add(c);nb[c].add(a);nb[c].add(b); }
-  for(let it=0;it<5;it++){ const Q=P.slice(); for(let i=0;i<nb.length;i++){ if(!nb[i].size) continue; let sx=0,sy=0,sz=0; for(const j of nb[i]){ sx+=P[j*3];sy+=P[j*3+1];sz+=P[j*3+2]; } const k=nb[i].size;
-    Q[i*3]=P[i*3]*.4+sx/k*.6; Q[i*3+1]=P[i*3+1]*.4+sy/k*.6; Q[i*3+2]=P[i*3+2]*.4+sz/k*.6; } P=Q; }
-  return {pos:P, idx:new Uint32Array(idx)};
+  const I=new Uint32Array(idx);
+  return {pos:taubin(new Float32Array(pos),I,20), idx:I};
 }
 // ---- marks + notes (never touch the segmentation; stored in the 'notes' collection)
 function projSag(p){ const v=V2.sag, g=v.grid, d=[p[0]-g.c[0],p[1]-g.c[1],p[2]-g.c[2]];
@@ -1766,7 +2228,9 @@ ED.caseLoaded=async()=>{
   const baked=S.cur.editsBakedUntil||0; recs=recs.filter(r=>r.t>baked);   // older strokes are already built into the segmentation
   recs.sort((a,b)=>a.t-b.t); ED.strokes=recs;
   if(recs.length){ replayAll(); scheduleRemesh(); }
-  await loadTrace(); setEdStat(); loadNotes(); loadRois();
+  const hadTrace=await loadTrace(); setEdStat(); loadNotes(); await loadRois();
+  // cryosection cases: the segmentation IS the ROI interpolation, so build it from the ROIs whenever no trace is saved
+  if(!hadTrace && (S.cur.strict||S.cur.rgb) && ED.rois.some(r=>r.case===S.cur.id)) await runTrace();
 };
 function toggleEdit(on){
   ED.on=on; $('bEdit').classList.toggle('on',on); $('editbar').classList.toggle('on',on); $('cSag').classList.toggle('painting',on);
@@ -1829,9 +2293,9 @@ new ResizeObserver(()=>{ const b=$('diag').getBoundingClientRect(); if(Math.abs(
     // find the case list next to this page or in data/ (GitHub's upload button flattens folders), and point every file at wherever it is
     let base=null;
     for(const b of ['','data/']){ try{ const r=await fetch(b+'cases.json'); if(r.ok && !(r.headers.get('content-type')||'').includes('html')){ S.cases=await r.json(); base=b; break; } }catch(e){} }
-    if(!S.cases) throw new Error('cases.json was not found next to index.html. Upload every file from the zip into the same folder as index.html');
+    if(!S.cases) throw new Error('cases.json was not found next to index.html. Upload every file into the same folder as index.html');
     const fix=o=>{ if(Array.isArray(o)) return o.map(fix); if(o&&typeof o==='object'){ for(const k in o) o[k]=fix(o[k]); return o; }
-      return (typeof o==='string'&&/^data\/.+\.png$/.test(o)) ? base+o.slice(5) : o; };
+      return (typeof o==='string'&&/^data\/.+\.(png|jpg|json)$/.test(o)) ? base+o.slice(5) : o; };
     fix(S.cases);
     $('caseSel').innerHTML = S.cases.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
     $('caseSel').onchange=e=>loadCase(e.target.value);
