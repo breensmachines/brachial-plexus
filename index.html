@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.BP_NOSLIDES=1;document.documentElement.classList.add('noslides');</script>
+<script>window.BP_NOSLIDES=1;window.BP_PUBLIC=1;document.documentElement.classList.add('noslides');</script>
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -210,7 +210,10 @@ html.mob body{overscroll-behavior:none}
 html.mob header{height:88px;gap:6px;padding:6px 8px;flex-wrap:wrap;align-content:center}
 html.mob .brand,html.mob .status,html.mob .dsk{display:none}
 html.mob .tabs{padding:2px;flex:1 1 100%} html.mob .tabs button{flex:1;padding:5px 6px;font-size:13.5px}
-html.mob #caseSel{flex:1 1 100%;min-width:0;width:100%;font-size:14px;padding:5px 6px}
+html.mob #bCmp{display:none}
+html.mob #tabs{flex:1 1 100%}
+html.mob #caseSel{flex:1 1 0;min-width:0;width:auto;font-size:14px;padding:6px 6px;border:1.5px solid var(--amber);border-radius:8px;background:#1a1408;color:#fff;font-weight:600}
+.casenav{display:none} html.mob .casenav{display:block;flex:0 0 38px;height:34px;border:1.5px solid var(--amber);border-radius:8px;background:#1a1408;color:var(--amber);font-size:14px}
 html.mob .sp{display:none}
 html.mob main{top:88px;bottom:var(--mobB,150px);display:block;grid-template-columns:none!important}
 html.mob .split{display:none}
@@ -259,18 +262,21 @@ html.mob #eRoi,html.mob .roilist{display:none!important}
     <button data-m="quiz">Quiz</button>
     <button data-m="compare" title="Four sagittals side by side, kept at the same point along the plexus">Compare</button>
   </div>
-  <select id="caseSel" title="Case"></select>
+  <button id="casePrev" class="casenav" title="Previous case">◀</button><select id="caseSel" title="Case"></select><button id="caseNext" class="casenav" title="Next case">▶</button>
   <button id="bCmp" class="cmpbtn" title="Ideal, cadaver, thickened and normal plexus side by side, kept at the same level">⧉ Compare plexuses</button>
   <div class="sp"></div>
   <div class="status" id="status">loading…</div>
 </header>
+<div id="wmap" style="display:none;position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.82);align-items:center;justify-content:center;padding:20px;cursor:zoom-out">
+  <img id="wmapImg" alt="The brachial plexus as a subway map: each spinal nerve root's line from roots through trunks, divisions and cords to the branches" style="max-width:100%;max-height:100%;background:#fff;border-radius:8px;box-shadow:0 8px 40px rgba(0,0,0,.6)">
+</div>
 <div id="cmp">
   <div class="cbar">
     <b>Compare sagittals</b>
     <div class="st" id="cmpSt"></div>
     <input type="range" id="cmpU" min="-1" max="5" step="0.01" value="0">
     <span id="cmpPos" style="min-width:150px"></span>
-    <span style="opacity:.6">wheel: move along the plexus · drag: window/level · double-click: reset</span>
+    <span style="opacity:.6">drag or wheel: move along the plexus · right-drag (or shift-drag): window/level · double-click: reset</span>
     <button class="ib on" id="cmpLab">Labels</button>
     <button class="ib on" id="cmpCrop" title="Frame each sagittal on its plexus, all at the same mm scale">Frame plexus</button>
   </div>
@@ -294,7 +300,7 @@ html.mob #eRoi,html.mob .roilist{display:none!important}
       <button class="ib on" id="bMesh">Nerves</button>
       <button class="ib" id="bSmooth" style="display:none" title="Display only: same courses, calibre smoothed along each nerve (the segmentation is unchanged)">Smooth tubes</button>
       <button class="ib" id="bMsk" style="display:none" title="Show / hide bones and muscles">Bones &amp; muscles</button>
-      <button class="ib on" id="bMip">MIP</button><button class="ib" id="bTex" style="display:none" title="Show the nerves with the real cryosection colours, like a photogrammetry scan">Cadaver texture</button>
+      <button class="ib on" id="bMip">MIP</button><button class="ib" id="bMap" style="display:none" title="The wiring layout as a subway map">Wiring map</button><button class="ib" id="bTex" style="display:none" title="Show the nerves with the real cryosection colours, like a photogrammetry scan">Cadaver texture</button>
       <button class="ib on" id="bPlane">Sagittal plane</button>
       <button class="ib" data-view="ant">Anterior</button>
       <button class="ib" data-view="lat">Lateral</button>
@@ -545,7 +551,7 @@ async function loadCase(id, keep){
   if(S.wires && !d.wires){ $('status').textContent='loading the fascicle wires…'; d.wires=parseMesh(await loadBytes(cs.wires.mesh,cs.wires.meshLen));
     d.wpaths=(await (await fetch(cs.wires.paths)).json()).paths.map(q=>({...q,w:q.w.map(a=>Float32Array.from(a))})); }
   S.wpaths=S.wires?d.wpaths:null; if(!keep) applyWires();
-  $('tag3d').textContent=S.wires?`fascicle wires · ${cs.wires.n} wires, ${cs.wires.m} m at life size · hover or click a wire`:'surface + MIP';
+  $('tag3d').textContent=S.wires?wiresTag(cs):'surface + MIP'; $('bMap').style.display=S.wires?'':'none';
   { const base=S.schem&&d.schem?d.schem.mesh:(S.smooth&&d.smooth?d.smooth:d.mesh);
     R3.setVolume(S.vol, cs.dims); R3.setMesh(S.wires&&d.wires&&base?base.concat(d.wires):base); }
   $('rSlice').min=0; $('rSlice').max=cs.dims[0]-1;
@@ -815,6 +821,8 @@ for(const key in V2){
     const px=e.offsetX*v.dpr, py=e.offsetY*v.dpr;
     if(key==='sag') { hover(e, px, py); if(ED.on){ ED.cursor=[px,py]; if(!drag) drawBrush(); } }
     if(S.wpaths && !drag && e.pointerType!=='touch'){ const id=hitWire(key,px,py); wtip(e,id); setHovW(id); if(id&&key==='sag') $('hov').style.display='none'; }
+    else if(key!=='sag' && !drag && e.pointerType!=='touch' && S.lab && !(S.mode==='quiz'&&S.quiz&&!S.quiz.done)){ const q=toVoxel(key,px,py).map(Math.round), [X,Y,Z]=S.dims;
+      const L=(q[0]>=0&&q[1]>=0&&q[2]>=0&&q[0]<X&&q[1]<Y&&q[2]<Z)?S.lab[q[2]*X*Y+q[1]*X+q[0]]:0; wtip(e,L&&LABELS[L]&&!S.hidden.has(L)?L:0); }
     if(e.pointerType==='touch' && tp.has(e.pointerId)){ tp.set(e.pointerId,[e.clientX,e.clientY]);
       if(drag&&drag.pinch&&tp.size>=2){ const [a,b]=[...tp.values()]; S.zoom[key]=Math.max(1,Math.min(8,drag.z*Math.hypot(a[0]-b[0],a[1]-b[1])/drag.pinch)); renderAll(); return; }
       if(drag&&drag.touch){ const dy=e.clientY-drag.y, dx=e.clientX-drag.x; if(Math.abs(dy)+Math.abs(dx)>8) drag.moved=true;
@@ -833,7 +841,7 @@ for(const key in V2){
     drag=null; return true; };
   cv.addEventListener('pointercancel',e=>{ tEnd(e); });
   cv.addEventListener('pointerup',e=>{ if(tEnd(e)) return; if(drag&&drag.paint) ED.end(); drag=null; });
-  cv.addEventListener('pointerleave',e=>{ if(e.pointerType==='touch') return; if(S.wpaths){ wtip(e,0); setHovW(0); } if(key==='sag'){ $('hov').style.display='none'; ED.cursor=null; if(ED.on) renderAll(); } });
+  cv.addEventListener('pointerleave',e=>{ if(e.pointerType==='touch') return; wtip(e,0); if(S.wpaths){ setHovW(0); } if(key==='sag'){ $('hov').style.display='none'; ED.cursor=null; if(ED.on) renderAll(); } });
   cv.addEventListener('contextmenu',e=>e.preventDefault());
   cv.addEventListener('wheel',e=>{
     e.preventDefault();
@@ -999,7 +1007,10 @@ function applyWires(){   // the sculpture case opens with the nerve surfaces put
   if(!S.wires) return;
   Object.values(LABELS).filter(l=>l.lvl!=='msk'&&!isWireLv(l.lvl)).forEach(l=>S.hidden.add(l.id));
 }
-function wireInfo(id){ const q=(S.wpaths||[]).find(q=>q.id===id); return q?`${q.nerve} · ${q.root} · ${q.n} wire${q.n>1?'s':''} · ${q.len} mm each`:(LABELS[id]?LABELS[id].n:''); }
+function wireInfo(id){ const q=(S.wpaths||[]).find(q=>q.id===id); if(!q) return LABELS[id]?LABELS[id].n:'';
+  if(window.BP_PUBLIC||q.n==null){ const rs=[...new Set(S.wpaths.filter(w=>w.nerve===q.nerve).map(w=>w.root))].sort(); return `${q.nerve} · this strand from ${q.root} · supplied by ${rs.join(', ')}`; }
+  return `${q.nerve} · ${q.root} · ${q.n} wire${q.n>1?'s':''} · ${q.len} mm each`; }
+function wiresTag(cs){ return window.BP_PUBLIC||cs.wires.n==null?'fascicle wires, coloured by root · hover or click a strand':`fascicle wires · ${cs.wires.n} wires, ${cs.wires.m} m at life size · hover or click a wire`; }
 // ---- wire bundles in cross-section on the MPRs: where each wire crosses the slice, a dot of the wire's true calibre
 function drawWireXS(key){
   const v=V2[key], g=v.grid; v.wx=[]; if(!S.wpaths||!g) return;
@@ -1154,15 +1165,23 @@ function cmpBuild(){
     const sel=p.querySelector('select'); sel.value=id; sel.onchange=()=>{ CMP.ids[k]=sel.value; cmpOpen(); };
     const cv=p.querySelector('canvas');
     cv.addEventListener('wheel',e=>{ e.preventDefault(); cmpSet(CMP.u+(e.deltaY>0?1:-1)*.04); },{passive:false});
-    // drag = window / level for this panel (left-right: width, up-down: level), double-click resets
-    let drag=null; cv.addEventListener('pointerdown',e=>{ const sn=CMP.snap[CMP.ids[k]]; if(!sn) return; drag={x:e.clientX,y:e.clientY,lo:sn.lo,hi:sn.hi}; cv.setPointerCapture(e.pointerId); });
-    cv.addEventListener('pointermove',e=>{ if(!drag) return; const sn=CMP.snap[CMP.ids[k]], w0=drag.hi-drag.lo, l0=(drag.hi+drag.lo)/2, w=Math.max(4,w0*(1+(e.clientX-drag.x)/200)), l=l0-(e.clientY-drag.y)*w0/300; sn.lo=l-w/2; sn.hi=l+w/2; cmpDraw(); });
-    cv.addEventListener('pointerup',()=>{ drag=null; });
+    // drag = scroll along the plexus (like paging a stack); right-drag, shift-drag or ctrl-drag = window/level; double-click resets the window
+    let drag=null; cv.addEventListener('contextmenu',e=>e.preventDefault());
+    cv.addEventListener('pointerdown',e=>{ const sn=CMP.snap[CMP.ids[k]]; if(!sn) return; drag={x:e.clientX,y:e.clientY,lo:sn.lo,hi:sn.hi,u:CMP.u,wl:e.button===2||e.shiftKey||e.ctrlKey}; cv.setPointerCapture(e.pointerId); cmpTip(null); });
+    cv.addEventListener('pointermove',e=>{ if(!drag){ if(e.pointerType!=='touch') cmpHover(k,cv,e); return; }
+      if(drag.wl){ const sn=CMP.snap[CMP.ids[k]], w0=drag.hi-drag.lo, l0=(drag.hi+drag.lo)/2, w=Math.max(4,w0*(1+(e.clientX-drag.x)/200)), l=l0-(e.clientY-drag.y)*w0/300; sn.lo=l-w/2; sn.hi=l+w/2; cmpDraw(); }
+      else cmpSet(drag.u+(e.clientY-drag.y)/180); });
+    cv.addEventListener('pointerup',()=>{ drag=null; }); cv.addEventListener('pointerleave',()=>cmpTip(null));
     cv.addEventListener('dblclick',()=>{ const sn=CMP.snap[CMP.ids[k]]; if(sn){ sn.lo=sn.lo0; sn.hi=sn.hi0; cmpDraw(); } });
     g.appendChild(p); });
   $('cmpSt').innerHTML=CMP_NM.map((n,i)=>`<button class="ib" data-u="${i}">${n}</button>`).join('');
   $('cmpSt').querySelectorAll('button').forEach(b=>b.onclick=()=>cmpSet(+b.dataset.u));
 }
+function cmpTip(e,txt,col){ const t=$('wtip'); if(!e||!txt){ t.style.display='none'; return; } t.textContent=txt; t.style.color=col||'#fff'; t.style.display='block'; t.style.left=(e.clientX+14)+'px'; t.style.top=(e.clientY+12)+'px'; }
+function cmpHover(k,cv,e){ const p=cv.parentElement, m=p._map, sn=CMP.snap[CMP.ids[k]]; if(!m||!sn||!sn.lab){ cmpTip(null); return; }
+  const r=cv.getBoundingClientRect(), i=(e.clientX-r.left)*m.dpr, j=(e.clientY-r.top)*m.dpr, y=Math.round(m.cy+(i-m.W/2)/m.sc), z=Math.round(m.cz+(j-m.H/2)/m.sc), [X,Y,Z]=sn.cs.dims;
+  if(y<0||z<0||y>=Y||z>=Z){ cmpTip(null); return; } const L=sn.lab[z*X*Y+y*X+m.x], l=L&&sn.cs.labelset.find(q=>q.id===(L===41||L===42?L:L));
+  if(!l||!CMP.lab&&false){ cmpTip(null); return; } cmpTip(e,l.n,l.c); }
 function cmpSet(u){ CMP.u=Math.max(-1,Math.min(5,u)); $('cmpU').value=CMP.u; cmpDraw(); }
 async function cmpOpen(){
   $('cmp').classList.add('on'); if(!$('cmpGrid').children.length) cmpBuild();
@@ -1190,6 +1209,7 @@ function cmpDraw(){
   panels.forEach((p,k)=>{ const sn=CMP.snap[CMP.ids[k]], cv=p.querySelector('canvas'); if(!sn) return;
     const r=cv.getBoundingClientRect(), W=Math.max(2,r.width*dpr|0), H=Math.max(2,r.height*dpr|0); if(cv.width!==W||cv.height!==H){ cv.width=W; cv.height=H; }
     const cs=sn.cs, [X,Y,Z]=cs.dims, x=Math.round(cmpX(cs,u)), b=CMP.crop?sn.box:[0,Y-1,0,Z-1], cy=(b[0]+b[1])/2, cz=(b[2]+b[3])/2;
+    p._map={x,cy,cz,sc,W,H,dpr};
     const ctx=cv.getContext('2d'), im=ctx.createImageData(W,H), D=im.data, Lb=new Int16Array(W*H), k1=255/(sn.hi-sn.lo), R=sn.rgb, RD=cs.rgb&&cs.rgb.dims;
     for(let j=0;j<H;j++){ const z=cz+(j-H/2)/sc; for(let i=0;i<W;i++){ const y=cy+(i-W/2)/sc, o=(j*W+i)*4; D[o+3]=255;
       if(x<0||x>=X||y<0||z<0||y>Y-1||z>Z-1) continue; const yi=Math.round(y), zi=Math.round(z), vi=zi*X*Y+yi*X+x;
@@ -1214,6 +1234,8 @@ function cmpDraw(){
       ctx.restore(); ctx.fillStyle='#9aa'; ctx.font=`${9*dpr}px IBM Plex Mono,monospace`; ctx.fillText('sagittal plane',ix+2*dpr,iy+10*dpr); } });
 }
 $('cmpU').oninput=e=>cmpSet(+e.target.value);
+$('bMap').onclick=()=>{ const i=$('wmapImg'); if(!i.src) i.src=(S.cur.wires&&S.cur.wires.map)||'data/plexus_subway_map.png'; $('wmap').style.display='flex'; };
+$('wmap').onclick=()=>{ $('wmap').style.display='none'; };
 $('bCmp').onclick=()=>setMode(S.mode==='compare'?'explore':'compare');
 $('cmpLab').onclick=()=>{ CMP.lab=!CMP.lab; $('cmpLab').classList.toggle('on',CMP.lab); cmpDraw(); };
 $('cmpCrop').onclick=()=>{ CMP.crop=!CMP.crop; $('cmpCrop').classList.toggle('on',CMP.crop); cmpDraw(); };
@@ -1470,7 +1492,7 @@ const R3 = (()=>{
   function setMesh(parts){
     for(const m of meshes){ gl.deleteBuffer(m.vb); gl.deleteBuffer(m.ib); }
     meshes=[]; if(!parts) { $('tag3d').textContent='MIP'; return; }
-    $('tag3d').textContent=S.wires&&S.cur&&S.cur.wires?`fascicle wires · ${S.cur.wires.n} wires, ${S.cur.wires.m} m at life size · hover or click a wire`:'surface + MIP';
+    $('tag3d').textContent=S.wires&&S.cur&&S.cur.wires?wiresTag(S.cur):'surface + MIP';
     let mn=[1e9,1e9,1e9], mx=[-1e9,-1e9,-1e9];
     for(const p of parts){
       if(!p.oriented){ p.idx=orientFaces(p.idx); p.oriented=1; }
@@ -2278,6 +2300,15 @@ function mobSync(){
 function mobRail(){ if(!isMob()) return; const r=document.querySelector('.rail'); if(r.classList.contains('open')) return;
   const h=r.getBoundingClientRect().height; document.querySelector('main').style.setProperty('--mobB',(h+54)+'px'); }
 $('mobNav').querySelectorAll('button[data-mv]').forEach(b=>b.onclick=()=>setMV(b.dataset.mv));
+{ const step=d=>{ const ids=S.cases.map(c=>c.id), i=(ids.indexOf(S.cur.id)+d+ids.length)%ids.length; $('caseSel').value=ids[i]; loadCase(ids[i]); };
+  $('casePrev').onclick=()=>step(-1); $('caseNext').onclick=()=>step(1); }
+// double-tap any view on a phone: 3D > sagittal > coronal > axial > 3D
+{ const CYC=['p3d','pSag','pCor','pAx']; let last=0, lx=0, ly=0;
+  document.querySelector('main').addEventListener('pointerup',e=>{ if(!isMob()||e.pointerType!=='touch'||!e.target.closest('canvas')) return;
+    const now=performance.now(); if(now-last<320 && Math.hypot(e.clientX-lx,e.clientY-ly)<30){ last=0; const i=CYC.indexOf(MOB.mv); setMV(CYC[(i+1)%CYC.length]); mobToast(); return; }
+    last=now; lx=e.clientX; ly=e.clientY; },true); }
+function mobToast(){ let t=$('mobToast'); if(!t){ t=document.createElement('div'); t.id='mobToast'; t.style.cssText='position:fixed;left:50%;top:96px;transform:translateX(-50%);z-index:70;background:rgba(20,20,24,.92);color:#fff;font:600 13px var(--sans);padding:6px 12px;border-radius:14px;pointer-events:none;transition:opacity .4s'; document.body.appendChild(t); }
+  t.textContent={p3d:'3D',pSag:'Sagittal',pCor:'Coronal',pAx:'Axial'}[MOB.mv]+' · double-tap for the next view'; t.style.opacity=1; clearTimeout(t._h); t._h=setTimeout(()=>t.style.opacity=0,1400); }
 $('mvInfo').onclick=()=>{ const r=document.querySelector('.rail'); r.classList.toggle('open'); $('mvInfo').classList.toggle('on',r.classList.contains('open')); };
 new ResizeObserver(mobRail).observe(document.querySelector('.rail'));
 MOB.mq.addEventListener('change',mobSync); mobSync();
@@ -2300,7 +2331,10 @@ new ResizeObserver(()=>{ const b=$('diag').getBoundingClientRect(); if(Math.abs(
     $('caseSel').innerHTML = S.cases.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
     $('caseSel').onchange=e=>loadCase(e.target.value);
     buildThumbs(); relayout();
-    await loadCase(S.cases[0].id);
+    const first=window.BP_PUBLIC&&isMob()&&S.cases.find(c=>c.id==='thick')?'thick':S.cases[0].id;
+    if(window.BP_PUBLIC&&isMob()) setMV('p3d');
+    $('caseSel').value=first; await loadCase(first);
+    if(isMob()){ let t=$('mobToast'); mobToast(); t=$('mobToast'); t.textContent='Double-tap to switch 3D · sagittal · coronal · axial  ·  ◀ ▶ change case'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.opacity=0,4000); }
   }catch(err){ console.error(err); $('status').textContent='Could not load data: '+err.message; $('load3d').textContent='Could not load data'; }
 })();
 </script>
