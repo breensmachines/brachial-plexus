@@ -27,7 +27,9 @@ header .cmpbtn:hover{filter:brightness(1.08)} html.mob header .cmpbtn{padding:5p
 #cmp .cbar .st .ib{display:inline-block;width:auto}
 #cmp .cgrid{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;min-height:0}
 #cmp .cp{position:relative;display:flex;flex-direction:column;min-height:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#000}
-#cmp .cp select{margin:6px;font-size:12px}
+#cmp .cp .cph{display:flex;align-items:center;gap:4px;margin:6px}
+#cmp .cp select{flex:1;min-width:0;font-size:12px}
+#cmp .cp .cx{flex:none;width:26px;height:26px;padding:0;line-height:1}
 #cmp .cp canvas{flex:1;width:100%;min-height:0;display:block;cursor:crosshair;touch-action:none}
 #cmp .cp .ct{position:absolute;left:8px;bottom:6px;font:600 11px IBM Plex Mono,monospace;color:#f5b041;text-shadow:0 0 3px #000;pointer-events:none}
 #cmp .cp .ca{position:absolute;top:44px;font:600 11px IBM Plex Mono,monospace;color:#9aa;pointer-events:none}
@@ -277,6 +279,7 @@ html.mob #eRoi,html.mob .roilist{display:none!important}
     <input type="range" id="cmpU" min="-1" max="5" step="0.01" value="0">
     <span id="cmpPos" style="min-width:150px"></span>
     <span style="opacity:.6">drag or wheel: move along the plexus · right-drag (or shift-drag): window/level · double-click: reset</span>
+    <button class="ib" id="cmpAdd" title="Add another case to compare">＋ Add case</button>
     <button class="ib on" id="cmpLab">Labels</button>
     <button class="ib on" id="cmpCrop" title="Frame each sagittal on its plexus, all at the same mm scale">Frame plexus</button>
   </div>
@@ -1112,7 +1115,7 @@ window.addEventListener('keydown',e=>{
 $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 // ---- Compare: four sagittals side by side. Each case keeps its own anatomy; the shared slider is a position ALONG THE PLEXUS
 // (0 roots, 1 trunks, 2 divisions, 3 cords, 4 branches - each case's own station slices), so the panels stay at the same level.
-const CMP={ids:['ideal','vhfL','thick','normA_L'], snap:{}, u:0, lab:true, crop:true, busy:false};
+const CMP={ids:['ideal','vhfL','normA_L'], snap:{}, u:0, lab:true, crop:true, busy:false};
 const CMP_ST=['roots','trunks','divisions','cords','branches'], CMP_NM=['Roots','Trunks','Divisions','Cords','Branches'];
 function cmpX(cs,u){ const sn=CMP.snap[cs.id], xs=sn&&sn.xs||CMP_ST.map(k=>cs.stations[k][0]), dir=Math.sign(xs[4]-xs[0])||1;
   if(u<=0) return xs[0]+u*15*dir; if(u>=4) return xs[4]+(u-4)*30*dir; const i=Math.floor(u), f=u-i; return xs[i]+(xs[i+1]-xs[i])*f; }
@@ -1160,11 +1163,13 @@ function cmpOrient(sn){
   return {img:cv, proj, tx, ty, W, H};
 }
 function cmpBuild(){
-  const g=$('cmpGrid'); g.innerHTML='';
+  const g=$('cmpGrid'); g.innerHTML=''; g.style.gridTemplateColumns=`repeat(${CMP.ids.length},1fr)`;
+  const pool=S.cases.filter(c=>c.id!=='wires'); $('cmpAdd').disabled=CMP.ids.length>=Math.min(6,pool.length);
   const opts=S.cases.filter(c=>c.id!=='wires').map(c=>`<option value="${c.id}">${c.name.replace(/</g,'&lt;')}</option>`).join('');
   CMP.ids.forEach((id,k)=>{ const p=document.createElement('div'); p.className='cp';
-    p.innerHTML=`<select>${opts}</select><canvas></canvas><div class="ca" style="left:8px">A</div><div class="ca" style="right:8px">P</div><div class="ct"></div>`;
+    p.innerHTML=`<div class="cph"><select>${opts}</select><button class="ib cx" title="Remove this case from the comparison"${CMP.ids.length<=2?' disabled':''}>✕</button></div><canvas></canvas><div class="ca" style="left:8px">A</div><div class="ca" style="right:8px">P</div><div class="ct"></div>`;
     const sel=p.querySelector('select'); sel.value=id; sel.onchange=()=>{ CMP.ids[k]=sel.value; cmpOpen(); };
+    p.querySelector('.cx').onclick=()=>{ if(CMP.ids.length<=2) return; CMP.ids.splice(k,1); cmpBuild(); cmpOpen(); };
     const cv=p.querySelector('canvas');
     cv.addEventListener('wheel',e=>{ e.preventDefault(); cmpSet(CMP.u+(e.deltaY>0?1:-1)*.04); },{passive:false});
     // drag = scroll along the plexus (like paging a stack); right-drag, shift-drag or ctrl-drag = window/level; double-click resets the window
@@ -1181,7 +1186,7 @@ function cmpBuild(){
 }
 function cmpTip(e,txt,col){ const t=$('wtip'); if(!e||!txt){ t.style.display='none'; return; } t.textContent=txt; t.style.color=col||'#fff'; t.style.display='block'; t.style.left=(e.clientX+14)+'px'; t.style.top=(e.clientY+12)+'px'; }
 function cmpHover(k,cv,e){ const p=cv.parentElement, m=p._map, sn=CMP.snap[CMP.ids[k]]; if(!m||!sn||!sn.lab){ cmpTip(null); return; }
-  const r=cv.getBoundingClientRect(), i=(e.clientX-r.left)*m.dpr, j=(e.clientY-r.top)*m.dpr, y=Math.round(m.cy+(i-m.W/2)/m.sc), z=Math.round(m.cz+(j-m.H/2)/m.sc), [X,Y,Z]=sn.cs.dims;
+  const r=cv.getBoundingClientRect(), i=(e.clientX-r.left)*m.dpr, j=(e.clientY-r.top)*m.dpr, aa=(i-m.W/2)/m.sc, bb=(j-m.H/2)/m.sc, y=Math.round(m.cy+aa*m.rc+bb*m.rs), z=Math.round(m.cz-aa*m.rs+bb*m.rc), [X,Y,Z]=sn.cs.dims;
   if(y<0||z<0||y>=Y||z>=Z){ cmpTip(null); return; } const L=sn.lab[z*X*Y+y*X+m.x], l=L&&sn.cs.labelset.find(q=>q.id===(L===41||L===42?L:L));
   if(!l||!CMP.lab&&false){ cmpTip(null); return; } cmpTip(e,l.n,l.c); }
 function cmpSet(u){ CMP.u=Math.max(-1,Math.min(5,u)); $('cmpU').value=CMP.u; cmpDraw(); }
@@ -1211,9 +1216,10 @@ function cmpDraw(){
   panels.forEach((p,k)=>{ const sn=CMP.snap[CMP.ids[k]], cv=p.querySelector('canvas'); if(!sn) return;
     const r=cv.getBoundingClientRect(), W=Math.max(2,r.width*dpr|0), H=Math.max(2,r.height*dpr|0); if(cv.width!==W||cv.height!==H){ cv.width=W; cv.height=H; }
     const cs=sn.cs, [X,Y,Z]=cs.dims, x=Math.round(cmpX(cs,u)), b=CMP.crop?sn.box:[0,Y-1,0,Z-1], cy=(b[0]+b[1])/2, cz=(b[2]+b[3])/2;
-    p._map={x,cy,cz,sc,W,H,dpr};
+    const ra=(cs.roll||0)*Math.PI/180, rc=Math.cos(ra), rs=Math.sin(ra);   // same in-plane turn as the Explore sagittal
+    p._map={x,cy,cz,sc,W,H,dpr,rc,rs};
     const ctx=cv.getContext('2d'), im=ctx.createImageData(W,H), D=im.data, Lb=new Int16Array(W*H), k1=255/(sn.hi-sn.lo), R=sn.rgb, RD=cs.rgb&&cs.rgb.dims;
-    for(let j=0;j<H;j++){ const z=cz+(j-H/2)/sc; for(let i=0;i<W;i++){ const y=cy+(i-W/2)/sc, o=(j*W+i)*4; D[o+3]=255;
+    for(let j=0;j<H;j++){ const bb=(j-H/2)/sc; for(let i=0;i<W;i++){ const aa=(i-W/2)/sc, y=cy+aa*rc+bb*rs, z=cz-aa*rs+bb*rc, o=(j*W+i)*4; D[o+3]=255;
       if(x<0||x>=X||y<0||z<0||y>Y-1||z>Z-1) continue; const yi=Math.round(y), zi=Math.round(z), vi=zi*X*Y+yi*X+x;
       if(R){ const xr=Math.min(RD[0]-1,2*x+1), yr=Math.min(RD[1]-1,Math.round(2*y+.5)), zr=Math.min(RD[2]-1,Math.round(2*z+.5)), q=((zr*RD[1]+yr)*RD[0]+xr)*3; D[o]=(R[q]-sn.lo)*k1; D[o+1]=(R[q+1]-sn.lo)*k1; D[o+2]=(R[q+2]-sn.lo)*k1; }
       else { const g=Math.max(0,Math.min(255,(sn.vol[vi]-sn.lo)*k1)); D[o]=D[o+1]=D[o+2]=g; }
@@ -1239,6 +1245,7 @@ $('cmpU').oninput=e=>cmpSet(+e.target.value);
 $('bMap').onclick=()=>{ const i=$('wmapImg'); if(!i.src) i.src=(S.cur.wires&&S.cur.wires.map)||'data/plexus_subway_map.png'; $('wmap').style.display='flex'; };
 $('wmap').onclick=()=>{ $('wmap').style.display='none'; };
 $('bCmp').onclick=()=>setMode(S.mode==='compare'?'explore':'compare');
+$('cmpAdd').onclick=()=>{ const pool=S.cases.filter(c=>c.id!=='wires'&&!CMP.ids.includes(c.id)); if(!pool.length||CMP.ids.length>=6) return; CMP.ids.push(pool[0].id); cmpBuild(); cmpOpen(); };
 $('cmpLab').onclick=()=>{ CMP.lab=!CMP.lab; $('cmpLab').classList.toggle('on',CMP.lab); cmpDraw(); };
 $('cmpCrop').onclick=()=>{ CMP.crop=!CMP.crop; $('cmpCrop').classList.toggle('on',CMP.crop); cmpDraw(); };
 window.addEventListener('resize',()=>cmpDraw());
@@ -1796,7 +1803,7 @@ async function loadRois(){
   let recs=null;
   if(ED.db){ try{ const q=await ED.db.collection('rois').where('case','==',S.cur.id).get(); recs=(q.docs||q).map(d=>(d.data?d.data():d)).map(r=>({...r,p:typeof r.p==='string'?JSON.parse(r.p):r.p,pts:typeof r.pts==='string'?JSON.parse(r.pts):(r.pts||null)})); }catch(e){ console.warn(e); } }
   let local=[]; try{ local=JSON.parse(localStorage.getItem('bp-rois-'+S.cur.id)||'[]'); }catch(e){}
-  const clr=S.cur.nervesClearedUntil||0; if(clr) local=local.filter(r=>!(r&&r.L<30&&r.t<=clr));   // nerve ROIs cleared on purpose stay cleared
+  const clr=S.cur.nervesClearedUntil||0; if(clr) local=local.filter(r=>!(r&&isNerveL(r.L)&&r.t<=clr));   // nerve ROIs cleared on purpose stay cleared
   if(!recs && S.cur.roisFile){ try{ const r=await fetch(S.cur.roisFile); if(r.ok){ const base=await r.json(), have=new Set(base.map(x=>x.id)); recs=base.concat(local.filter(x=>x&&x.id&&!have.has(x.id))); } }catch(e){} }
   if(!recs) recs=local;
   else if(local.length){ // ROIs that only reached this browser (a shared-store save failed): merge them and try to upload again
@@ -1965,6 +1972,7 @@ function traceCaseJS(rois, onStep){
 // slice form a level; separate blobs on a level are separate fascicles. Each blob is joined to its nearest blob(s) on the next
 // level by a smooth tube whose cross-section morphs from one painted shape to the other (signed-distance interpolation).
 // Outline-ROI tracing is the default for every case; older cases built from click-seeds on bright STIR signal say tracer:'signal'.
+const isNerveL=L=>L<30||L===41||L===42;   // 41/42 = median's lateral and medial roots
 function isStrict(c){ return !!(c && (c.rgb || c.strict || c.tracer!=='signal')); }
 function traceStrictJS(rois){
   const [X,Y,Z]=S.dims, XY=X*Y, N=X*Y*Z, T=new Uint8Array(N);
@@ -2079,8 +2087,16 @@ function traceStrictJS(rois){
     for(const a of As){ const b=nearest(a,Bs); mk(a,b); hit.add(b); }
     for(const b of Bs) if(!hit.has(b)){ const a=nearest(b,As); mk(a,b); } }
   // roots -> their trunk (drawn as the root)
-  joinAll.split=.68;   // roots carry about two-thirds of the way to the trunks
-for(const [r,t] of [[1,6],[2,6],[3,7],[4,8],[5,8]]) if(LV[r]&&LV[t]) joinAll(last(r),first(t),()=>r,()=>t);
+  // roots -> trunk. A trunk fed by two roots starts where those roots come within 6 mm of each other (Matt: roots shouldn't run
+  // on past their meeting point); a single root (C7) carries about two-thirds of the way to its trunk.
+  const tStart={};   // where each trunk begins (mm from the canal)
+  for(const t of [6,7,8]){ const rs=({6:[1,2],7:[3],8:[4,5]})[t].filter(r=>LV[r]); if(!LV[t]||!rs.length) continue; let sp=.68;
+    if(rs.length===2){ const T0=first(t), A=last(rs[0]), B=last(rs[1]); let f=1;
+      for(let k=0;k<=40&&f===1;k++){ const u=k/40; for(const a of A) for(const b of B){ const ta=nearest(a,T0), tb=nearest(b,T0), pa=a.c.map((v,i)=>v+(ta.c[i]-v)*u), pb=b.c.map((v,i)=>v+(tb.c[i]-v)*u);
+        if(Math.hypot(pa[0]-pb[0],pa[1]-pb[1],pa[2]-pb[2])<6){ f=u; break; } } }
+      sp=Math.max(.12,Math.min(.68,f)); }
+    joinAll.split=sp; for(const r of rs) joinAll(last(r),first(t),()=>r,()=>t);
+    const T0=first(t)[0], lr=rs.map(r=>lat(last(r)[0].x)).reduce((a,b)=>a+b,0)/rs.length; tStart[t]=lr+sp*(lat(T0.x)-lr); }
 joinAll.split=.5;   // root for the first half, trunk where the roots meet
   // trunks -> divisions -> cords. Each distal division blob goes to the nearest cord start; those feeding the posterior cord
   // become posterior divisions (and so does every division blob proximal to them).
@@ -2096,7 +2112,7 @@ joinAll.split=.5;   // root for the first half, trunk where the roots meet
     for(const B of LV[9].flat()) if(B.div==='post') post.add(B);
     const st=(d,i)=>first(9).find(b=>b.div===d&&b.idx===i), en=(d,i)=>last(9).find(b=>b.div===d&&b.idx===i);
     // each trunk sends one anterior and one posterior fascicle (trunk colour for the first half)
-    [6,7,8].forEach((T,i)=>{ if(!LV[T]) return; const t=nearest(st('ant',i)||st('post',i),last(T)); for(const d of ['ant','post']){ const b=st(d,i); if(b){ link(t,b,T); E[E.length-1].L2=d==='post'?22:9; E[E.length-1].fast=1; E[E.length-1].fid=b.fid; } } });
+    [6,7,8].forEach((T,i)=>{ if(!LV[T]) return; const t=nearest(st('ant',i)||st('post',i),last(T)); for(const d of ['ant','post']){ const b=st(d,i); if(b){ link(t,b,T); E[E.length-1].L2=d==='post'?22:9; E[E.length-1].fast=1; { const gap=Math.abs(lat(b.x)-lat(t.x))||1, need=10-(lat(t.x)-(tStart[T]!=null?tStart[T]:lat(t.x))); E[E.length-1].split=Math.max(.5,Math.min(.75,need/gap)); } /* a trunk runs at least ~10 mm before it divides */ E[E.length-1].fid=b.fid; } } });
     // posterior fascicles -> posterior cord; upper and middle anterior -> lateral cord; lower anterior -> medial cord
     for(let i=0;i<3;i++){ const p=en('post',i); if(p&&LV[11]){ link(p,nearest(p,first(11)),22); E[E.length-1].fid=p.fid; }
       const a=en('ant',i), C=i<2?10:12; if(a&&LV[C]){ link(a,nearest(a,first(C)),9); E[E.length-1].fid=a.fid; } }
@@ -2157,7 +2173,7 @@ joinAll.split=.5;   // root for the first half, trunk where the roots meet
   const adj=new Map(); for(const e of E){ for(const [p,q] of [[e.a,e.b],[e.b,e.a]]){ if(!adj.has(p)) adj.set(p,[]); adj.get(p).push(q); } }
   const seen=new Set(), st=[1,2,3,4,5].filter(r=>LV[r]).flatMap(all); st.forEach(b=>seen.add(b));
   while(st.length){ const b=st.pop(); for(const q of adj.get(b)||[]) if(!seen.has(q)){ seen.add(q); st.push(q); } }
-  const loose={}; if(seen.size) for(const L in LV) if(+L<30) for(const B of LV[L].flat()) if(!seen.has(B)) (loose[L]=loose[L]||[]).push(Math.round(lat(B.x)));
+  const loose={}; if(seen.size) for(const L in LV) if(isNerveL(+L)) for(const B of LV[L].flat()) if(!seen.has(B)) (loose[L]=loose[L]||[]).push(Math.round(lat(B.x)));
   return {T,items,steps,nE:E.length,nB:Object.values(LV).flat(2).length,loose};
 }
 // after each trace: every structure should be one solid piece, touch its parent, and keep a sane calibre
@@ -2169,7 +2185,7 @@ function traceQA(T, rois){
         if(!M) continue; if(M!==L){ (touch[L]=touch[L]||new Set()).add(M); continue; } if(!seen[k]){ seen[k]=1; st.push(k); } } }
     (pcs[L]=pcs[L]||[]).push(n); vox[L]=(vox[L]||0)+n; }
   const PAR={6:[1,2],7:[3],8:[4,5],9:[6,7,8],22:[6,7,8],10:[9],11:[22],12:[9],13:[10],14:[10,12,41,42],15:[12],16:[11],17:[11],19:[6],18:[1,2,3],41:[10],42:[12],20:[10,12],21:[11]};
-  const want=[...new Set(rois.map(r=>r.L===22?9:r.L))].filter(L=>L<30), issues=[];
+  const want=[...new Set(rois.map(r=>r.L===22?9:(r.L===41||r.L===42)?14:r.L))].filter(isNerveL), issues=[];
   for(const L of want){ const nm=roiName(L);
     if(!vox[L]&&!(L===9&&vox[22])){ issues.push(`${nm}: nothing drawn`); continue; }
     const big=(pcs[L]||[]).filter(n=>n>=8); if(big.length>1) issues.push(`${nm}: ${big.length} separate pieces`);
@@ -2199,7 +2215,7 @@ function applyTraceLab(T, items){
   d.orig=out; replayAll(); computeCentroids(); d.cent=LAB_CENT; buildLegend(); scheduleRemesh();
 }
 async function runTrace(){
-  const rois=ED.rois.filter(r=>r.case===S.cur.id&&(!S.cur.keepMsk||r.L<30)); if(!rois.length){ TRACE.msg='place some ROIs first'; buildRoiList(); return; }
+  const rois=ED.rois.filter(r=>r.case===S.cur.id&&(!S.cur.keepMsk||isNerveL(r.L))); if(!rois.length){ TRACE.msg='place some ROIs first'; buildRoiList(); return; }
   TRACE.msg='preparing the nerve-contrast map…'; buildRoiList(); await new Promise(r=>setTimeout(r,30));
   const t0=performance.now(); const strict=isStrict(S.cur); const job=strict?traceStrictJS(rois):traceCaseJS(rois);
   for(let i=0;i<job.steps.length;i++){ TRACE.msg=`tracing… ${Math.round(i/job.steps.length*100)} %`; const el=$('rStat'); if(el) el.textContent=TRACE.msg; await new Promise(r=>setTimeout(r,0)); job.steps[i](); }
@@ -2344,7 +2360,7 @@ ED.caseLoaded=async()=>{
   if(recs.length){ replayAll(); scheduleRemesh(); }
   const hadTrace=await loadTrace(); setEdStat(); loadNotes(); await loadRois();
   // cryosection cases: the segmentation IS the ROI interpolation, so build it from the ROIs whenever no trace is saved
-  if(!hadTrace && isStrict(S.cur) && ED.rois.some(r=>r.case===S.cur.id&&(!S.cur.keepMsk||r.L<30))) await runTrace();
+  if(!hadTrace && isStrict(S.cur) && ED.rois.some(r=>r.case===S.cur.id&&(!S.cur.keepMsk||isNerveL(r.L)))) await runTrace();
 };
 function toggleEdit(on){
   ED.on=on; $('bEdit').classList.toggle('on',on); $('editbar').classList.toggle('on',on); $('cSag').classList.toggle('painting',on);
