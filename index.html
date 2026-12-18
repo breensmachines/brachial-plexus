@@ -1220,7 +1220,7 @@ function cmpDraw(){
     const r=cv.getBoundingClientRect(), W=Math.max(2,r.width*dpr|0), H=Math.max(2,r.height*dpr|0); if(cv.width!==W||cv.height!==H){ cv.width=W; cv.height=H; }
     const cs=sn.cs, [X,Y,Z]=cs.dims, x=Math.round(cmpX(cs,u)), b=CMP.crop?sn.box:[0,Y-1,0,Z-1];
     let cy=(b[0]+b[1])/2, cz=(b[2]+b[3])/2;
-    if(CMP.crop&&sn.cen){ const uu=Math.max(0,Math.min(4,u)), i=Math.min(3,Math.floor(uu)), f=uu-i; cy=sn.cen[i][0]+(sn.cen[i+1][0]-sn.cen[i][0])*f; cz=sn.cen[i][1]+(sn.cen[i+1][1]-sn.cen[i][1])*f; }   // hold the plexus mid-panel
+    if(CMP.crop&&sn.cen){ cy=sn.cen.reduce((a,c)=>a+c[0],0)/sn.cen.length; cz=sn.cen.reduce((a,c)=>a+c[1],0)/sn.cen.length; }   // one fixed anchor per case: its plexus's average position, so panels sit at eye level together and don't move while scrolling
     const ra=(cs.roll||0)*Math.PI/180, rc=Math.cos(ra), rs=Math.sin(ra);   // same in-plane turn as the Explore sagittal
     p._map={x,cy,cz,sc,W,H,dpr,rc,rs};
     const ctx=cv.getContext('2d'), im=ctx.createImageData(W,H), D=im.data, Lb=new Int16Array(W*H), k1=255/(sn.hi-sn.lo), R=sn.rgb, RD=cs.rgb&&cs.rgb.dims;
