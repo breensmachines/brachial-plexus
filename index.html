@@ -552,6 +552,8 @@ async function loadCase(id, keep){
     d.wpaths=(await (await fetch(cs.wires.paths)).json()).paths.map(q=>({...q,w:q.w.map(a=>Float32Array.from(a))})); }
   S.wpaths=S.wires?d.wpaths:null; if(!keep) applyWires();
   $('tag3d').textContent=S.wires?wiresTag(cs):'surface + MIP'; $('bMap').style.display=S.wires?'':'none';
+  if(!d.mesh && S.lab && !cs.rgb && !cs.wires){ const u=new Set(); for(const v of S.lab) if(v) u.add(v);   // no prebuilt surfaces: build them from the labels
+    if(u.size){ $('status').textContent='building surfaces…'; d.mesh=[...u].sort((a,b)=>a-b).map(L=>{ const m=surfaceNets(L); return {id:L,pos:m.pos,idx:m.idx}; }).filter(p=>p.idx.length); } }
   { const base=S.schem&&d.schem?d.schem.mesh:(S.smooth&&d.smooth?d.smooth:d.mesh);
     R3.setVolume(S.vol, cs.dims); R3.setMesh(S.wires&&d.wires&&base?base.concat(d.wires):base); }
   $('rSlice').min=0; $('rSlice').max=cs.dims[0]-1;
@@ -1110,7 +1112,7 @@ window.addEventListener('keydown',e=>{
 $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 // ---- Compare: four sagittals side by side. Each case keeps its own anatomy; the shared slider is a position ALONG THE PLEXUS
 // (0 roots, 1 trunks, 2 divisions, 3 cords, 4 branches - each case's own station slices), so the panels stay at the same level.
-const CMP={ids:['ideal','vhfL','thick','caseB_L'], snap:{}, u:0, lab:true, crop:true, busy:false};
+const CMP={ids:['ideal','vhfL','thick','normA_L'], snap:{}, u:0, lab:true, crop:true, busy:false};
 const CMP_ST=['roots','trunks','divisions','cords','branches'], CMP_NM=['Roots','Trunks','Divisions','Cords','Branches'];
 function cmpX(cs,u){ const sn=CMP.snap[cs.id], xs=sn&&sn.xs||CMP_ST.map(k=>cs.stations[k][0]), dir=Math.sign(xs[4]-xs[0])||1;
   if(u<=0) return xs[0]+u*15*dir; if(u>=4) return xs[4]+(u-4)*30*dir; const i=Math.floor(u), f=u-i; return xs[i]+(xs[i+1]-xs[i])*f; }
@@ -1761,8 +1763,8 @@ function buildRoiList(){
     h+=`<h5>${title}</h5><div class="rbtns ${mode}">`+items.map(([id,n])=>{ const c=roiCount(id), need=mode==='quick'?1:mode==='tri'?6:2;
       return `<button class="rb ${id===cur?'cur':''} ${c>=need?'ok':''}" data-l="${id}" style="--c:${roiCol(id)}" title="${roiName(id)}"><i></i>${n}<span>${c||''}</span></button>`; }).join('')+'</div>';
   }
-  const strict=!!(S.cur&&(S.cur.strict||S.cur.rgb));
-  if(strict) h+=`<div class="rstat" style="opacity:.85">Strict mode: your ROIs are kept exactly and joined by smooth tubes that morph from one painted cross-section to the next. Separate blobs on the same slice = separate fascicles.</div>`;
+  const strict=isStrict(S.cur);
+  if(strict) h+=`<div class="rstat" style="opacity:.85">Outline tracing: your ROIs are kept and joined by smooth tubes, in order from medial to lateral. Separate blobs on one slice = separate fascicles.</div><details class="rstat" style="opacity:.85"><summary>How to draw for a clean trace</summary>Roots: one short stroke each, as near the foramen as you can see it; they are drawn round and carried medially for you. Trunks and cords: an outline on every 5–10 mm of sagittal slices. Divisions: one outline of the whole bundle per slice is enough; it is split into 3 anterior + 3 posterior fascicles. Small branches (suprascapular, axillary, musculocutaneous, long thoracic): a single dot per slice; they become round strands of fixed width, and a stray dot is pulled back into line. Outlines drawn wider than a normal calibre are trimmed inward. After ▶ Trace, the status line flags any structure that breaks into pieces or doesn't touch its parent.</details>`;
   h+=`<div class="rstat" style="opacity:.85">${ED.db?'ROIs save to the shared store ✓':window.BP_NOSLIDES?'ROIs you add are kept in this browser only.':'⚠ The shared store is not reachable from this page: ROIs are kept in this browser only. Use “Export ROIs” and send me the file, or open the playground from its normal link.'} <button class="ib" id="rExp" style="margin-left:6px">Export ROIs</button></div>`;
   h+=`<div class="rtr"><button class="ib on" id="rTrace" title="${strict?'Join your painted ROIs with smooth tubes (no image-based path finding)':'Trace every structure from its seed ROIs along the bright nerve signal, here in the browser'}">▶ Trace</button><button class="ib" id="rSave" title="Keep this trace as the case's segmentation (everyone opening the playground sees it)">Save trace</button><button class="ib" id="rClear" title="Back to the case's built-in segmentation">Revert</button></div><div class="rstat" id="rStat">${TRACE.msg||''}</div>`;
   el.innerHTML=h;
@@ -1794,6 +1796,7 @@ async function loadRois(){
   let recs=null;
   if(ED.db){ try{ const q=await ED.db.collection('rois').where('case','==',S.cur.id).get(); recs=(q.docs||q).map(d=>(d.data?d.data():d)).map(r=>({...r,p:typeof r.p==='string'?JSON.parse(r.p):r.p,pts:typeof r.pts==='string'?JSON.parse(r.pts):(r.pts||null)})); }catch(e){ console.warn(e); } }
   let local=[]; try{ local=JSON.parse(localStorage.getItem('bp-rois-'+S.cur.id)||'[]'); }catch(e){}
+  const clr=S.cur.nervesClearedUntil||0; if(clr) local=local.filter(r=>!(r&&r.L<30&&r.t<=clr));   // nerve ROIs cleared on purpose stay cleared
   if(!recs && S.cur.roisFile){ try{ const r=await fetch(S.cur.roisFile); if(r.ok){ const base=await r.json(), have=new Set(base.map(x=>x.id)); recs=base.concat(local.filter(x=>x&&x.id&&!have.has(x.id))); } }catch(e){} }
   if(!recs) recs=local;
   else if(local.length){ // ROIs that only reached this browser (a shared-store save failed): merge them and try to upload again
@@ -1961,10 +1964,15 @@ function traceCaseJS(rois, onStep){
 // ---- strict ROI interpolation (cryosection cases): the painted ROIs ARE the nerve. ROIs of one structure on the same sagittal
 // slice form a level; separate blobs on a level are separate fascicles. Each blob is joined to its nearest blob(s) on the next
 // level by a smooth tube whose cross-section morphs from one painted shape to the other (signed-distance interpolation).
+// Outline-ROI tracing is the default for every case; older cases built from click-seeds on bright STIR signal say tracer:'signal'.
+function isStrict(c){ return !!(c && (c.rgb || c.strict || c.tracer!=='signal')); }
 function traceStrictJS(rois){
-  const [X,Y,Z]=S.dims, XY=X*Y, N=X*Y*Z, canal=S.cur.canal!=null?S.cur.canal:X/2, T=new Uint8Array(N);
+  const [X,Y,Z]=S.dims, XY=X*Y, N=X*Y*Z, T=new Uint8Array(N);
+  let canal=S.cur.canal; if(canal==null){ const mx=f=>{ const v=rois.filter(f).map(r=>r.p[0]); return v.length?v.reduce((a,b)=>a+b,0)/v.length:null; };
+    const rx=mx(r=>r.L<=5), bx=mx(r=>r.L>=13&&r.L<30); canal=(rx!=null&&bx!=null)?rx-Math.sign(bx-rx)*20:X/2; }   // ~2 cm medial of the root ROIs
   const DL=L=>(L===41||L===42)?14:(L===22?9:L), lat=x=>Math.abs(canal-x);
-  const set=(x,y,z,L,force)=>{ x=Math.round(x); y=Math.round(y); z=Math.round(z); if(x<0||y<0||z<0||x>=X||y>=Y||z>=Z) return; const i=z*XY+y*X+x; if(force||!T[i]) T[i]=L; };
+  const F=new Uint8Array(N); let curF=0;   // which division fascicle drew a voxel (1-3 anterior, 4-6 posterior)
+  const set=(x,y,z,L,force)=>{ x=Math.round(x); y=Math.round(y); z=Math.round(z); if(x<0||y<0||z<0||x>=X||y>=Y||z>=Z) return; const i=z*XY+y*X+x; if(force||!T[i]){ T[i]=L; F[i]=(L===9||L===22)?curF:0; } };
   // 1. each ROI -> painted cells on its sagittal slice
   const cellsOf=r=>{ const P=(r.pts&&r.pts.length?r.pts:[r.p]), rr=r.r||1.5, out=new Set(), segs=[];
     for(let i=0;i<P.length;i++){ const a=P[i], b=P[Math.min(i+1,P.length-1)]; segs.push([a,b]); }
@@ -1995,8 +2003,20 @@ function traceStrictJS(rois){
         for(const [dy,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){ const k=(y+dy)*100000+z+dz; if(left.has(k)){ left.delete(k); st.push(k); } } }
       out.push(cc.map(k=>{ const y=Math.floor(k/100000); return [y,k-y*100000]; })); } return out; };
   const PAD=10;
-  function mkBlob(cells,x,L){ if(cells.length<10){ let my=0,mz=0; for(const [y,z] of cells){ my+=y; mz+=z; } my/=cells.length; mz/=cells.length; const have=new Set(cells.map(([y,z])=>y*100000+z));
-      for(let y=Math.floor(my-2);y<=Math.ceil(my+2);y++) for(let z=Math.floor(mz-2);z<=Math.ceil(mz+2);z++) if((y-my)**2+(z-mz)**2<=1.6*1.6 && !have.has(y*100000+z)){ cells.push([y,z]); have.add(y*100000+z); } }
+  const MINR={19:1.1, 18:1.3, 9:0.9, 13:1.2, 16:1.2};
+  // house calibres (in-plane equivalent radius, mm), learned from Matt's corrections on Normal A: an outline drawn wider than this
+  // is eroded inward (shape kept) so tubes stay anatomic; small branches become round strands of fixed width.
+  const CAL={6:3.2,7:3.2,8:3.2, 10:2.8,11:2.9,12:2.8, 14:3.0,15:2.6,17:2.7, 41:2.2,42:2.2, 20:2.6,21:2.2};
+  const ROUND={13:1.35, 16:1.55, 19:1.1, 18:1.3};   // thin branches: a round strand, a bit fuller than the suprascapular
+  const capBlob=(B,L)=>{ if(S.cur.rgb) return B;   // cryosection: cadaver calibre is real, keep the painted size
+    const rEq=Math.sqrt(B.cells.length/Math.PI);
+    if(ROUND[L]!=null){ const r=ROUND[L], d=[]; for(let y=Math.floor(B.c[1]-r-1);y<=Math.ceil(B.c[1]+r+1);y++) for(let z=Math.floor(B.c[2]-r-1);z<=Math.ceil(B.c[2]+r+1);z++) if((y-B.c[1])**2+(z-B.c[2])**2<=r*r) d.push([y,z]);
+      return d.length?mkBlob(d,B.x,L,true):B; }
+    const cap=CAL[L]; if(cap==null||rEq<=cap+.15) return B; const del=rEq-cap, inner=[];
+    for(let a=0;a<B.ny;a++) for(let b=0;b<B.nz;b++) if(B.sdf[a*B.nz+b]<=-del) inner.push([a+B.oy,b+B.oz]);
+    return inner.length>=6?mkBlob(inner,B.x,L,true):B; };
+  function mkBlob(cells,x,L,noCap){ const mr=MINR[L]||1.6; if(cells.length<Math.ceil(Math.PI*mr*mr)+2){ let my=0,mz=0; for(const [y,z] of cells){ my+=y; mz+=z; } my/=cells.length; mz/=cells.length; const have=new Set(cells.map(([y,z])=>y*100000+z));
+      for(let y=Math.floor(my-2);y<=Math.ceil(my+2);y++) for(let z=Math.floor(mz-2);z<=Math.ceil(mz+2);z++) if((y-my)**2+(z-mz)**2<=mr*mr && !have.has(y*100000+z)){ cells.push([y,z]); have.add(y*100000+z); } }
     let sy=0,sz=0; for(const [y,z] of cells){ sy+=y; sz+=z; } const cy=sy/cells.length, cz=sz/cells.length;
     let y0=1e9,y1=-1e9,z0=1e9,z1=-1e9; for(const [y,z] of cells){ y0=Math.min(y0,y); y1=Math.max(y1,y); z0=Math.min(z0,z); z1=Math.max(z1,z); }
     const oy=y0-PAD, oz=z0-PAD, ny=y1-y0+1+2*PAD, nz=z1-z0+1+2*PAD, inside=new Uint8Array(ny*nz);
@@ -2006,11 +2026,40 @@ function traceStrictJS(rois){
     const sdf=new Float32Array(ny*nz);
     for(let a=0;a<ny;a++) for(let b=0;b<nz;b++){ const y=a+oy, z=b+oz, IN=inside[a*nz+b]; let m=1e9; for(const [qy,qz] of (IN?bnd:ins)){ const d=(qy-y)**2+(qz-z)**2; if(d<m) m=d; }
       m=Math.sqrt(m)-.5; sdf[a*nz+b]=IN?-m:m; }
-    return {L,x,c:[x,cy,cz],cells,oy,oz,ny,nz,sdf,tan:[0,0,0],edges:0}; }
+    const B0={L,x,c:[x,cy,cz],cells,oy,oz,ny,nz,sdf,tan:[0,0,0],edges:0}; return noCap?B0:capBlob(B0,L); }
   const samp=(B,y,z)=>{ const a=y-B.oy, b=z-B.oz; if(a<0||b<0||a>B.ny-1||b>B.nz-1){ const dy=Math.max(0,-a,a-(B.ny-1)), dz=Math.max(0,-b,b-(B.nz-1)); return PAD-1+Math.hypot(dy,dz); }
     const a0=Math.min(Math.floor(a),B.ny-2), b0=Math.min(Math.floor(b),B.nz-2), fa=a-a0, fb=b-b0, g=(i,j)=>B.sdf[(a0+i)*B.nz+b0+j];
     return (g(0,0)*(1-fb)+g(0,1)*fb)*(1-fa)+(g(1,0)*(1-fb)+g(1,1)*fb)*fa; };
-  const LV={}; for(const L in byL){ LV[L]=byL[L].sort((a,b)=>lat(a.x)-lat(b.x)).map(g=>g.fas.map(f=>mkBlob([...fillHoles(f)].map(k=>{ const y=Math.floor(k/100000); return [y,k-y*100000]; }),g.x,+L))); }
+  const LV={}; let divSplit=false; for(const L in byL){ LV[L]=byL[L].sort((a,b)=>lat(a.x)-lat(b.x)).map(g=>g.fas.map(f=>mkBlob([...fillHoles(f)].map(k=>{ const y=Math.floor(k/100000); return [y,k-y*100000]; }),g.x,+L))); }
+  for(const L in LV){ const lv=LV[L]; if(lv.length<4||!lv.every(l=>l.length===1&&l[0].cells.length<=24)) continue;
+    const C=lv.map(l=>l[0].c.slice());
+    const sm=C.map((c,k)=>{ if(k===0||k===C.length-1) return c; const a=C[k-1], b=C[k+1], f=(c[0]-a[0])/((b[0]-a[0])||1), m=[1,2].map(j=>a[j]+(b[j]-a[j])*f), dev=Math.hypot(c[1]-m[0],c[2]-m[1]);
+      const w=dev>3?.85:.45; return [c[0], c[1]*(1-w)+m[0]*w, c[2]*(1-w)+m[1]*w]; });   // a dot far off its neighbours' line moves most of the way back
+    lv.forEach((l,k)=>{ const B=l[0], dy=sm[k][1]-B.c[1], dz=sm[k][2]-B.c[2]; B.cells=B.cells.map(([y,z])=>[y+dy,z+dz]); B.oy+=dy; B.oz+=dz; B.c=sm[k]; }); }
+  for(const [r,t] of [[1,6],[2,6],[3,7],[4,8],[5,8]]){ const lv=LV[r]; if(!lv||lv.length!==1||lv[0].length!==1) continue; const B=lv[0][0];
+    const rr=Math.max(1.2,Math.min(2.0,.8*Math.sqrt(B.cells.length/Math.PI))), disk=c=>{ const o=[]; for(let y=Math.floor(c[1]-rr);y<=Math.ceil(c[1]+rr);y++) for(let z=Math.floor(c[2]-rr);z<=Math.ceil(c[2]+rr);z++) if((y-c[1])**2+(z-c[2])**2<=rr*rr) o.push([y,z]); return o; };
+    const nb=mkBlob(disk(B.c),B.x,r); lv[0][0]=nb;
+    const T0=LV[t]&&LV[t][0]&&LV[t][0][0]; if(!T0) continue; let d=[0,1,2].map(k=>nb.c[k]-T0.c[k]); const dl=Math.hypot(...d)||1; d=d.map(v=>v/dl);
+    const step=Math.min(12, Math.max(0,(lat(nb.x)-6)/Math.max(.2,Math.abs(d[0])))), c=[0,1,2].map(k=>nb.c[k]+d[k]*step);
+    if(step>2){ const ext=mkBlob(disk(c),Math.round(c[0]),r); lv.unshift([ext]); } }
+  if(LV[9] && LV[9].every(l=>l.length===1)){ divSplit=true;
+    LV[9]=LV[9].map(([B])=>{ const rows={}; for(const [y,z] of B.cells) (rows[z]=rows[z]||[]).push(y);
+      const ant=[], post=[]; for(const z in rows){ const ys=rows[z], y0=Math.min(...ys), y1=Math.max(...ys), cut=y1-(y1-y0+1)*.5;   // posterior half of each row = posterior wall
+        for(const y of ys) (y>cut?post:ant).push([y,+z]); }
+      // each part -> three round fascicles stacked superior to inferior (upper, middle, lower trunk)
+      const out=[];
+      for(const [part,d] of [[ant,'ant'],[post,'post']]){ if(part.length<3) continue; const srt=part.slice().sort((a,b)=>a[1]-b[1]);
+        const G=[0,1,2].map(k=>srt.slice(Math.floor(k*srt.length/3),Math.floor((k+1)*srt.length/3)));
+        const cen=G.map(g=>{ let cy=0,cz=0; for(const [y,z] of g){ cy+=y; cz+=z; } return g.length?[cy/g.length,cz/g.length]:null; });
+        // spread the three centres to at least 3.4 mm apart about the middle one, so they read as separate fascicles
+        if(cen.every(Boolean)){ const sp=Math.min(Math.hypot(cen[1][0]-cen[0][0],cen[1][1]-cen[0][1]),Math.hypot(cen[2][0]-cen[1][0],cen[2][1]-cen[1][1]))||1, k=Math.max(1,3.4/sp);
+          for(const q of [cen[0],cen[2]]){ q[0]=cen[1][0]+(q[0]-cen[1][0])*k; q[1]=cen[1][1]+(q[1]-cen[1][1])*k; } }
+        for(let k=0;k<3;k++){ const g=G[k]; if(!g.length) continue;
+          let [cy,cz]=cen[k]; let zlo=1e9,zhi=-1e9; for(const q of g){ zlo=Math.min(zlo,q[1]); zhi=Math.max(zhi,q[1]); }
+          const r=Math.min(1.4,Math.max(0.85,.34*(zhi-zlo+1))), disk=[];   // narrower than its band, so neighbouring fascicles stay apart
+          for(let y=Math.floor(cy-r);y<=Math.ceil(cy+r);y++) for(let z=Math.floor(cz-r);z<=Math.ceil(cz+r);z++) if((y-cy)**2+(z-cz)**2<=r*r) disk.push([y,z]);
+          const f=mkBlob(disk,B.x,9); f.div=d; f.idx=k; f.fid=(d==='ant'?1:4)+k; out.push(f); } }
+      return out; }); }
   // 3. edges: level k -> level k+1 of each structure, then joins between structures
   const E=[], d3=(a,b)=>Math.hypot(a.c[0]-b.c[0],a.c[1]-b.c[1],a.c[2]-b.c[2]);
   const link=(a,b,L)=>{ E.push({a,b,L}); };
@@ -2019,15 +2068,20 @@ function traceStrictJS(rois){
         for(let i=k;i<arr.length;i++){ [arr[k],arr[i]]=[arr[i],arr[k]]; perm(arr,k+1); [arr[k],arr[i]]=[arr[i],arr[k]]; } }; perm(B.map((_,i)=>i),0); best[1].forEach((j,i)=>link(A[i],B[j],L)); return; }
     for(const a of A){ const b=B.slice().sort((p,q)=>d3(a,p)-d3(a,q))[0]; link(a,b,L); used.add(b); }
     for(const b of B) if(!used.has(b)){ const a=A.slice().sort((p,q)=>d3(b,p)-d3(b,q))[0]; link(a,b,L); } }
-  for(const L in LV){ const lv=LV[L]; for(let k=0;k<lv.length-1;k++) matchLevels(lv[k],lv[k+1],DL(+L)); }
+  for(const L in LV){ const lv=LV[L];
+    if(+L===9&&divSplit){ for(let k=0;k<lv.length-1;k++) for(const d of ['ant','post']) for(let i=0;i<3;i++){ const a=lv[k].find(b=>b.div===d&&b.idx===i), b=lv[k+1].find(b=>b.div===d&&b.idx===i); if(a&&b){ link(a,b,d==='post'?22:9); E[E.length-1].fid=a.fid; } } continue; }
+    for(let k=0;k<lv.length-1;k++) matchLevels(lv[k],lv[k+1],DL(+L)); }
   const all=L=>(LV[L]||[]).flat(), first=L=>LV[L]&&LV[L].length?LV[L][0]:null, last=L=>LV[L]&&LV[L].length?LV[L][LV[L].length-1]:null;
   const nearest=(b,Bs)=>Bs.slice().sort((p,q)=>d3(b,p)-d3(b,q))[0];
   // join an end level to a start level so that no blob on either side is left loose. drawAs(a,b) gives the label of each tube.
-  function joinAll(As,Bs,drawAs){ if(!As||!Bs||!As.length||!Bs.length) return; const hit=new Set();
-    for(const a of As){ const b=nearest(a,Bs); link(a,b,drawAs(a,b)); hit.add(b); }
-    for(const b of Bs) if(!hit.has(b)){ const a=nearest(b,As); link(a,b,drawAs(a,b)); } }
+  function joinAll(As,Bs,drawAs,second){ if(!As||!Bs||!As.length||!Bs.length) return; const hit=new Set();
+    const mk=(a,b)=>{ link(a,b,drawAs(a,b)); if(second){ E[E.length-1].L2=second(a,b); E[E.length-1].split=joinAll.split||.5; } };
+    for(const a of As){ const b=nearest(a,Bs); mk(a,b); hit.add(b); }
+    for(const b of Bs) if(!hit.has(b)){ const a=nearest(b,As); mk(a,b); } }
   // roots -> their trunk (drawn as the root)
-  for(const [r,t] of [[1,6],[2,6],[3,7],[4,8],[5,8]]) if(LV[r]&&LV[t]) joinAll(last(r),first(t),()=>t);
+  joinAll.split=.68;   // roots carry about two-thirds of the way to the trunks
+for(const [r,t] of [[1,6],[2,6],[3,7],[4,8],[5,8]]) if(LV[r]&&LV[t]) joinAll(last(r),first(t),()=>r,()=>t);
+joinAll.split=.5;   // root for the first half, trunk where the roots meet
   // trunks -> divisions -> cords. Each distal division blob goes to the nearest cord start; those feeding the posterior cord
   // become posterior divisions (and so does every division blob proximal to them).
   const TR=[6,7,8].filter(t=>LV[t]).flatMap(t=>last(t)), CO=[10,11,12].filter(c=>LV[c]).flatMap(c=>first(c));
@@ -2038,11 +2092,19 @@ function traceStrictJS(rois){
     const go=i=>{ if(i===As.length){ const c=cur.reduce((s,l,k)=>s+d3(As[k],near(As[k],l)),0); if(!best||c<best[0]) best=[c,cur.slice()]; return; }
       for(const l of labs){ if((cnt[l]||0)>=Q[l]) continue; cnt[l]=(cnt[l]||0)+1; cur.push(l); go(i+1); cur.pop(); cnt[l]--; } };
     go(0); return best?best[1].map((l,k)=>[As[k],near(As[k],l)]):null; }
-  if(LV[9]){
+  if(LV[9]&&divSplit){
+    for(const B of LV[9].flat()) if(B.div==='post') post.add(B);
+    const st=(d,i)=>first(9).find(b=>b.div===d&&b.idx===i), en=(d,i)=>last(9).find(b=>b.div===d&&b.idx===i);
+    // each trunk sends one anterior and one posterior fascicle (trunk colour for the first half)
+    [6,7,8].forEach((T,i)=>{ if(!LV[T]) return; const t=nearest(st('ant',i)||st('post',i),last(T)); for(const d of ['ant','post']){ const b=st(d,i); if(b){ link(t,b,T); E[E.length-1].L2=d==='post'?22:9; E[E.length-1].fast=1; E[E.length-1].fid=b.fid; } } });
+    // posterior fascicles -> posterior cord; upper and middle anterior -> lateral cord; lower anterior -> medial cord
+    for(let i=0;i<3;i++){ const p=en('post',i); if(p&&LV[11]){ link(p,nearest(p,first(11)),22); E[E.length-1].fid=p.fid; }
+      const a=en('ant',i), C=i<2?10:12; if(a&&LV[C]){ link(a,nearest(a,first(C)),9); E[E.length-1].fid=a.fid; } }
+  } else if(LV[9]){
     const dEnd=last(9), dStart=first(9);
     const qEnd=quota(dEnd,CO,{10:2,11:3,12:1}), qStart=quota(dStart,TR,{6:2,7:2,8:2});
     if(qEnd) for(const [d,c] of qEnd){ if(c.L===11) post.add(d); }
-    else if(CO.length){ for(const d of dEnd){ const c=nearest(d,CO); if(c.L===11) post.add(d); }
+    else if(CO.length && dEnd.length>=3){   // with one or two bundle outlines there is no anterior/posterior split to show for(const d of dEnd){ const c=nearest(d,CO); if(c.L===11) post.add(d); }
       const hit=new Set(); for(const d of dEnd){ const c=nearest(d,CO); hit.add(c); }
       for(const c of CO) if(!hit.has(c)){ const d=nearest(c,dEnd); if(c.L===11) post.add(d); } }
     // carry "posterior" proximally along the division chains
@@ -2064,8 +2126,9 @@ function traceStrictJS(rois){
   for(const L in LV) for(const B of LV[L].flat()) B.tan=nv(B.tan);
   // 4. draw: painted cells exactly, then morphing tubes
   const steps=[];
-  steps.push(()=>{ for(const L in LV) for(const B of LV[L].flat()) for(const [y,z] of B.cells) set(B.x,y,z,post.has(B)?22:DL(+L),true); });
-  function tube(e){ const {a,b,L}=e, len=d3(a,b), n=Math.max(2,Math.ceil(len*2.5));
+  steps.push(()=>{ for(const L in LV) for(const B of LV[L].flat()){ curF=B.fid||0; for(const [y,z] of B.cells) set(B.x,y,z,post.has(B)?22:DL(+L),true); } curF=0; });
+  function tube(e){ curF=e.fid||0; const {a,b,L0=e.L}=e, len=d3(a,b), n=Math.max(2,Math.ceil(len*2.5));
+    const thin=a.cells.length<=16&&b.cells.length<=16, ra=Math.sqrt(a.cells.length/Math.PI), rb=Math.sqrt(b.cells.length/Math.PI);
     const m0=a.tan.map(v=>v*len), m1=b.tan.map(v=>v*len);
     const qy0=Math.min(a.oy-a.c[1],b.oy-b.c[1]), qy1=Math.max(a.oy+a.ny-a.c[1],b.oy+b.ny-b.c[1]), qz0=Math.min(a.oz-a.c[2],b.oz-b.c[2]), qz1=Math.max(a.oz+a.nz-a.c[2],b.oz+b.nz-b.c[2]);
     for(let i=1;i<n;i++){ const t=i/n, t2=t*t, t3=t2*t, h00=2*t3-3*t2+1, h10=t3-2*t2+t, h01=-2*t3+3*t2, h11=t3-t2;
@@ -2075,8 +2138,20 @@ function traceStrictJS(rois){
       const rEq=Math.sqrt(((1-t)*a.cells.length+t*b.cells.length)/Math.PI), th=Math.max(0,Math.round(rEq*Math.sqrt(Math.max(0,1-tx*tx))));
       const y0=Math.floor(c[1]+qy0), y1=Math.ceil(c[1]+qy1), z0=Math.floor(c[2]+qz0), z1=Math.ceil(c[2]+qz1);
       for(let y=y0;y<=y1;y++) for(let z=z0;z<=z1;z++){ const qy=y-c[1], qz=z-c[2];
-        const v=(1-t)*samp(a,a.c[1]+qy,a.c[2]+qz)+t*samp(b,b.c[1]+qy,b.c[2]+qz); if(v<=0) for(let dx=-th;dx<=th;dx++) set(c[0]+dx,y,z,L); } } }
+        const L=(e.L2&&t>(e.split||.5))?e.L2:L0;
+        const ss=(a0,b0,u)=>{ const q=Math.max(0,Math.min(1,(u-a0)/(b0-a0))); return q*q*(3-2*q); }, sp=e.split||.5;
+        const w=!e.L2?t:e.fast?ss(sp-.22,sp,t):ss(sp-.12,sp+.12,t);
+        if(thin){ const rr=Math.max(1.05,(1-t)*ra+t*rb); if(qy*qy+qz*qz<=rr*rr) for(let dx=-th;dx<=th;dx++) set(c[0]+dx,y,z,L); continue; }   // dot-to-dot: a round tube of steady width
+        const v=(1-w)*samp(a,a.c[1]+qy,a.c[2]+qz)+w*samp(b,b.c[1]+qy,b.c[2]+qz); if(v<=0) for(let dx=-th;dx<=th;dx++) set(c[0]+dx,y,z,L); } } }
   const per=Math.max(1,Math.ceil(E.length/20)); for(let i=0;i<E.length;i+=per) steps.push(()=>{ for(const e of E.slice(i,i+per)) tube(e); });
+  if(divSplit) steps.push(()=>{ const M=new Uint8Array(N); let x0=X,x1=0,y0=Y,y1=0,z0=Z,z1=0;
+    for(let i=0;i<N;i++) if(T[i]===9&&(F[i]===1||F[i]===2)){ M[i]=1; const x=i%X,y=((i/X)|0)%Y,z=(i/XY)|0; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; if(z<z0)z0=z; if(z>z1)z1=z; }
+    if(x1<x0) return; x0=Math.max(0,x0-3); y0=Math.max(0,y0-3); z0=Math.max(0,z0-3); x1=Math.min(X-1,x1+3); y1=Math.min(Y-1,y1+3); z1=Math.min(Z-1,z1+3);
+    const step=(A,dil)=>{ const B=new Uint8Array(N); for(let z=z0;z<=z1;z++) for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const i=z*XY+y*X+x; let any=0, all=1;
+        for(let dz=-1;dz<=1;dz++) for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ const xx=x+dx,yy=y+dy,zz=z+dz; const v=(xx<0||yy<0||zz<0||xx>=X||yy>=Y||zz>=Z)?0:A[zz*XY+yy*X+xx]; if(v) any=1; else all=0; }
+        B[i]=dil?any:all; } return B; };
+    let C=step(step(M,1),1); C=step(step(C,0),0);   // closing, radius 2
+    for(let z=z0;z<=z1;z++) for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const i=z*XY+y*X+x; if(C[i]&&!T[i]){ T[i]=9; F[i]=1; } } });
   const items=[]; steps.push(()=>{ const by={}; for(let i=0;i<N;i++) if(T[i]) (by[T[i]]=by[T[i]]||[]).push(i);
     for(const L in by){ const a=by[L]; let prev=0, s=''; for(const i of a){ s+=(i-prev).toString(36)+','; prev=i; } items.push({L:+L,k:'v',d:s}); } });
   const adj=new Map(); for(const e of E){ for(const [p,q] of [[e.a,e.b],[e.b,e.a]]){ if(!adj.has(p)) adj.set(p,[]); adj.get(p).push(q); } }
@@ -2085,6 +2160,21 @@ function traceStrictJS(rois){
   const loose={}; if(seen.size) for(const L in LV) if(+L<30) for(const B of LV[L].flat()) if(!seen.has(B)) (loose[L]=loose[L]||[]).push(Math.round(lat(B.x)));
   return {T,items,steps,nE:E.length,nB:Object.values(LV).flat(2).length,loose};
 }
+// after each trace: every structure should be one solid piece, touch its parent, and keep a sane calibre
+function traceQA(T, rois){
+  const [X,Y,Z]=S.dims, XY=X*Y, N=T.length, seen=new Uint8Array(N), pcs={}, vox={}, touch={};
+  for(let i=0;i<N;i++){ const L=T[i]; if(!L||seen[i]) continue; let n=0; const st=[i]; seen[i]=1;
+    while(st.length){ const j=st.pop(), x=j%X, y=((j/X)|0)%Y, z=(j/XY)|0; n++;
+      for(let dz=-1;dz<=1;dz++) for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ const xx=x+dx,yy=y+dy,zz=z+dz; if(xx<0||yy<0||zz<0||xx>=X||yy>=Y||zz>=Z) continue; const k=zz*XY+yy*X+xx, M=T[k];
+        if(!M) continue; if(M!==L){ (touch[L]=touch[L]||new Set()).add(M); continue; } if(!seen[k]){ seen[k]=1; st.push(k); } } }
+    (pcs[L]=pcs[L]||[]).push(n); vox[L]=(vox[L]||0)+n; }
+  const PAR={6:[1,2],7:[3],8:[4,5],9:[6,7,8],22:[6,7,8],10:[9],11:[22],12:[9],13:[10],14:[10,12,41,42],15:[12],16:[11],17:[11],19:[6],18:[1,2,3],41:[10],42:[12],20:[10,12],21:[11]};
+  const want=[...new Set(rois.map(r=>r.L===22?9:r.L))].filter(L=>L<30), issues=[];
+  for(const L of want){ const nm=roiName(L);
+    if(!vox[L]&&!(L===9&&vox[22])){ issues.push(`${nm}: nothing drawn`); continue; }
+    const big=(pcs[L]||[]).filter(n=>n>=8); if(big.length>1) issues.push(`${nm}: ${big.length} separate pieces`);
+    const P=(PAR[L]||[]).filter(q=>vox[q]); if(P.length && !P.some(q=>touch[L]&&touch[L].has(q))) issues.push(`${nm}: not touching ${P.map(roiName).join(' / ')}`); }
+  return issues; }
 function replayItems(items){ // rebuild a saved trace without re-routing
   const [X,Y,Z]=S.dims, XY=X*Y, T=new Uint8Array(X*Y*Z);
   const stamp=(c,r,L)=>{ const R=Math.ceil(r); for(let z=Math.floor(c[0]-R);z<=c[0]+R;z++) for(let y=Math.floor(c[1]-R);y<=c[1]+R;y++) for(let x=Math.floor(c[2]-R);x<=c[2]+R;x++){
@@ -2109,13 +2199,14 @@ function applyTraceLab(T, items){
   d.orig=out; replayAll(); computeCentroids(); d.cent=LAB_CENT; buildLegend(); scheduleRemesh();
 }
 async function runTrace(){
-  const rois=ED.rois.filter(r=>r.case===S.cur.id); if(!rois.length){ TRACE.msg='place some ROIs first'; buildRoiList(); return; }
+  const rois=ED.rois.filter(r=>r.case===S.cur.id&&(!S.cur.keepMsk||r.L<30)); if(!rois.length){ TRACE.msg='place some ROIs first'; buildRoiList(); return; }
   TRACE.msg='preparing the nerve-contrast map…'; buildRoiList(); await new Promise(r=>setTimeout(r,30));
-  const t0=performance.now(); const strict=!!(S.cur.strict||S.cur.rgb); const job=strict?traceStrictJS(rois):traceCaseJS(rois);
+  const t0=performance.now(); const strict=isStrict(S.cur); const job=strict?traceStrictJS(rois):traceCaseJS(rois);
   for(let i=0;i<job.steps.length;i++){ TRACE.msg=`tracing… ${Math.round(i/job.steps.length*100)} %`; const el=$('rStat'); if(el) el.textContent=TRACE.msg; await new Promise(r=>setTimeout(r,0)); job.steps[i](); }
   TRACE.items=job.items; applyTraceLab(job.T, job.items);
   const lz=strict?Object.entries(job.loose||{}).map(([L,xs])=>`${roiName(+L)} (${xs.length} blob${xs.length>1?'s':''}, ${[...new Set(xs)].slice(0,4).join(', ')} mm lat.)`):[];
-  TRACE.msg=(strict?`ROI interpolation: ${job.nB} painted fascicle blobs, ${job.nE} tubes · `+(lz.length?`⚠ not connected to a root: ${lz.join('; ')} · `:'all connected to the roots · '):'')+`traced ${new Set(job.items.map(i=>i.L)).size} structures in ${((performance.now()-t0)/1000).toFixed(1)} s · not saved yet`; buildRoiList(); renderAll();
+  const qa=strict?traceQA(job.T,rois):[];
+  TRACE.msg=(strict?`ROI interpolation: ${job.nB} painted fascicle blobs, ${job.nE} tubes · `+(lz.length?`⚠ not connected to a root: ${lz.join('; ')} · `:'all connected to the roots · ')+(qa.length?`⚠ check: ${qa.join('; ')} · `:'self-check passed (each structure one piece, joined to its parent) · '):'')+`traced ${new Set(job.items.map(i=>i.L)).size} structures in ${((performance.now()-t0)/1000).toFixed(1)} s · not saved yet`; buildRoiList(); renderAll();
 }
 async function saveTrace(){
   if(!TRACE.items) return; const rec={case:S.cur.id, t:Date.now(), items:JSON.stringify(TRACE.items), nroi:ED.rois.length};
@@ -2160,8 +2251,9 @@ function surfaceNets(L){
     if(X_>=0&&Y_>=0&&Z_>=0&&X_<X&&Y_<Y&&Z_<Z&&lab[Z_*X*Y+Y_*X+X_]===L) f[(z*ny+y)*nx+x]=1; }
   const blur=(a)=>{ const b=new Float32Array(N); const s=[1,nx,nx*ny];
     for(const st of s){ for(let i=0;i<N;i++){ b[i]=(a[i-st]||0)*.25+a[i]*.5+(a[i+st]||0)*.25; } a.set(b); } return a; };
-  blur(f); blur(f); blur(f); blur(f);   // ~1.4 mm Gaussian: fills 1-voxel pits and steps before the surface is built
-  const vid=new Int32Array(N).fill(-1), pos=[]; const iso=0.3;
+  const fine=(L===9||L===22||L===18||L===19||L===21||L===13||L===16)&&S.cur&&isStrict(S.cur);   // fascicles and thin branches: less blur, so gaps survive and thin strands don't break
+  blur(f); blur(f); if(!fine){ blur(f); blur(f); }   // ~1.4 mm Gaussian (1 mm for fascicles): fills 1-voxel pits and steps before the surface is built
+  const vid=new Int32Array(N).fill(-1), pos=[]; const iso=(L===18||L===19||L===21||L===13||L===16)?0.24:fine?0.34:0.3;   // thin branches: lower threshold so the blur doesn't break them
   const off=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
   const edges=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
   for(let z=0;z<nz-1;z++) for(let y=0;y<ny-1;y++) for(let x=0;x<nx-1;x++){
@@ -2252,7 +2344,7 @@ ED.caseLoaded=async()=>{
   if(recs.length){ replayAll(); scheduleRemesh(); }
   const hadTrace=await loadTrace(); setEdStat(); loadNotes(); await loadRois();
   // cryosection cases: the segmentation IS the ROI interpolation, so build it from the ROIs whenever no trace is saved
-  if(!hadTrace && (S.cur.strict||S.cur.rgb) && ED.rois.some(r=>r.case===S.cur.id)) await runTrace();
+  if(!hadTrace && isStrict(S.cur) && ED.rois.some(r=>r.case===S.cur.id&&(!S.cur.keepMsk||r.L<30))) await runTrace();
 };
 function toggleEdit(on){
   ED.on=on; $('bEdit').classList.toggle('on',on); $('editbar').classList.toggle('on',on); $('cSag').classList.toggle('painting',on);

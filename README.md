@@ -10,7 +10,7 @@ It runs entirely in the browser as plain static files, with no build step and no
 | --- | --- |
 | Ideal plexus | An idealized normal-calibre plexus on a stylized, artifact-free MRI |
 | Thickened plexus | Matt B's Visage segmentation of a thickened plexus (3D STIR SPACE post-contrast) |
-| Normal · left (reference unilateral) · Case B | The reference normal unilateral case |
+| Normal · left (reference unilateral) | The reference normal unilateral case, segmented from outline ROIs |
 | Fascicle wire sculpture (on the ideal plexus) | The ideal plexus as a bundle of strands coloured by root. Hover a strand to see its nerve and the roots that supply it; **Wiring map** shows the whole layout as a subway map |
 | Visible Human Female · left (cryosection) | Colour cryosection photographs of the left neck and shoulder, segmented by Matt B with the playground's ROI tool |
 
