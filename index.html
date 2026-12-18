@@ -1139,6 +1139,9 @@ async function cmpSnap(id){
   const st=CMP_ST.map(k=>cs.stations[k][0]); xs=xs.map((v,k)=>v==null?st[k]:v);
   const dir=Math.sign(st[4]-st[0])||1; for(let k=1;k<5;k++) if((xs[k]-xs[k-1])*dir<=0){ xs=st; break; }   // not in order: fall back to the case's stations
   const sn={cs,vol:d.vol,lab,rgb:d.rgb||null,lo,hi:Math.max(hi,lo+1),box:y1>=0?[y0-18,y1+18,z0-18,z1+18]:[0,Y-1,0,Z-1],col,xs};
+  // where the plexus sits at each level (centre of its labels in that level's slices), so every panel can hold it at the same height
+  sn.cen=xs.map((xc,k)=>{ if(!lab) return null; let n=0,sy=0,sz=0; for(let z=0;z<Z;z++) for(let y=0;y<Y;y++) for(let x=Math.max(0,xc-2);x<=Math.min(X-1,xc+2);x++){ const L=lab[z*X*Y+y*X+x]; if(L&&(L<30||L===41||L===42)){ n++; sy+=y; sz+=z; } } return n?[sy/n,sz/n]:null; });
+  if(sn.cen.some(c=>!c)){ const ok=sn.cen.filter(Boolean); sn.cen=ok.length?sn.cen.map((c,k)=>c||ok[0]):null; }
   sn.lo0=sn.lo; sn.hi0=sn.hi; sn.pbox=y1>=0?[y0-5,y1+5,z0-5,z1+5]:sn.box; sn.ori=cmpOrient(sn);
   return CMP.snap[id]=sn;
 }
@@ -1215,7 +1218,9 @@ function cmpDraw(){
     const b=CMP.crop?sn.box:[0,sn.cs.dims[1]-1,0,sn.cs.dims[2]-1]; sc=Math.min(sc, r.width*dpr/(b[1]-b[0]+1), r.height*dpr/(b[3]-b[2]+1)); });
   panels.forEach((p,k)=>{ const sn=CMP.snap[CMP.ids[k]], cv=p.querySelector('canvas'); if(!sn) return;
     const r=cv.getBoundingClientRect(), W=Math.max(2,r.width*dpr|0), H=Math.max(2,r.height*dpr|0); if(cv.width!==W||cv.height!==H){ cv.width=W; cv.height=H; }
-    const cs=sn.cs, [X,Y,Z]=cs.dims, x=Math.round(cmpX(cs,u)), b=CMP.crop?sn.box:[0,Y-1,0,Z-1], cy=(b[0]+b[1])/2, cz=(b[2]+b[3])/2;
+    const cs=sn.cs, [X,Y,Z]=cs.dims, x=Math.round(cmpX(cs,u)), b=CMP.crop?sn.box:[0,Y-1,0,Z-1];
+    let cy=(b[0]+b[1])/2, cz=(b[2]+b[3])/2;
+    if(CMP.crop&&sn.cen){ const uu=Math.max(0,Math.min(4,u)), i=Math.min(3,Math.floor(uu)), f=uu-i; cy=sn.cen[i][0]+(sn.cen[i+1][0]-sn.cen[i][0])*f; cz=sn.cen[i][1]+(sn.cen[i+1][1]-sn.cen[i][1])*f; }   // hold the plexus mid-panel
     const ra=(cs.roll||0)*Math.PI/180, rc=Math.cos(ra), rs=Math.sin(ra);   // same in-plane turn as the Explore sagittal
     p._map={x,cy,cz,sc,W,H,dpr,rc,rs};
     const ctx=cv.getContext('2d'), im=ctx.createImageData(W,H), D=im.data, Lb=new Int16Array(W*H), k1=255/(sn.hi-sn.lo), R=sn.rgb, RD=cs.rgb&&cs.rgb.dims;
